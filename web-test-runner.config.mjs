@@ -137,6 +137,15 @@ export default {
 		...(realVideo ? [] : ["!tests/browser/video-real.test.js"]),
 	],
 	nodeResolve: true,
+	// Same-origin XHR fixture. Keep the request open long enough to exercise cancellation.
+	middleware: [async (ctx, next) => {
+		if (ctx.path !== "/__test/upload" || ctx.method !== "POST") return next();
+		let bytes = 0;
+		for await (const chunk of ctx.req) bytes += chunk.length;
+		await new Promise(resolve => setTimeout(resolve, 100));
+		ctx.status = ctx.query.fail ? 503 : 201;
+		ctx.body = { id: String(bytes) };
+	}],
 	// emulateMediaPlugin (@web/test-runner-commands) is always on: it just registers the
 	// `emulate-media` server command a browser test calls via `emulateMedia({...})` — a no-op for
 	// any test that doesn't call it. videoJsUmdPlugin stays gated on the flag: the default suite

@@ -328,6 +328,8 @@ declare module "react" {
         "label"?: DjFileInput["label"];
         "name"?: DjFileInput["name"];
         "disabled"?: DjFileInput["disabled"];
+        "value-from"?: DjFileInput["valueFrom"];
+        "uploadController"?: DjFileInput["uploadController"];
       };
       "dj-floating-action-button": DjProps<DjFloatingActionButton> & {
         "size"?: DjFloatingActionButton["size"];

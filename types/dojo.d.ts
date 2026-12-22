@@ -330,6 +330,8 @@ declare module "@dojo-ng/framework" {
         "label"?: DjFileInput["label"];
         "name"?: DjFileInput["name"];
         "disabled"?: DjFileInput["disabled"];
+        "value-from"?: DjFileInput["valueFrom"];
+        "uploadController"?: DjFileInput["uploadController"];
       };
       "dj-floating-action-button": DjVNodeBase & {
         "size"?: DjFloatingActionButton["size"];

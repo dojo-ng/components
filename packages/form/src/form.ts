@@ -3,6 +3,7 @@ import { html, css } from "lit"; import { property } from "lit/decorators.js"; i
 type Field = HTMLElement & {
 	name?: string;
 	value?: unknown;
+	submissionValues?: unknown[];
 	checked?: boolean;
 	disabled?: boolean;
 	isDisabled?: boolean;
@@ -53,6 +54,7 @@ function submittedValues(el: Field): unknown[] {
 	}
 	if (el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) return [el.value];
 	if (typeof el.checked === "boolean" && !el.checked) return [];
+	if (el.localName === "dj-file-input") return el.submissionValues ?? [];
 	return [el.value];
 }
 

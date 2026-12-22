@@ -5062,7 +5062,7 @@
           "name": "DjFileInput",
           "customElement": true,
           "tagName": "dj-file-input",
-          "description": "a form-associated file selector with a button that opens the system file picker and a focusable drop zone.\n\nThe component only selects files. It does not upload them or show previews. Selected files are listed with their size and a remove button.\n\n#### Adding files\n\nFiles can arrive in four ways, and all of them go through the same checks:\n\n- The file picker.\n- A drop on the drop zone.\n- A paste, such as a screenshot, while the drop zone has focus.\n- The `addFiles(files)` method, for files your app captured somewhere else, such as a paste in a message body or a drop on a whole pane.\n\n#### Checks\n\n- `accept` filters the picker and drops, by extension, exact MIME type, or `type/*`.\n- Without `multiple`, a new file replaces the current one.\n- `max-size` (bytes, per file) rejects a larger file and sets a `fileTooLarge` validity error, cleared on the next change.\n- `required` with no files reports `valueMissing`.\n\n#### Value\n\n- The form value is one `File`, or, with `multiple`, a `FormData` with one entry per file under `name`.\n- `files` (read-only) is the current selection, and `clear()` empties it.\n- `dj-change` fires with `{ files }` when files are added or removed.",
+          "description": "a form-associated file selector with a button that opens the system file picker and a focusable drop zone.\n\nBy default the control selects files and lists their sizes. Set the JavaScript property `uploadController` to an `UploadController` from `@dojo-ng/upload` to upload accepted files. Each row shows progress and offers cancel or retry. Replacing the controller cancels its outstanding requests and starts the selection again with the new controller.\n\n#### Adding files\n\nFiles can arrive in four ways, and all of them go through the same checks:\n\n- The file picker.\n- A drop on the drop zone.\n- A paste, such as a screenshot, while the drop zone has focus.\n- The `addFiles(files)` method, for files your app captured somewhere else, such as a paste in a message body or a drop on a whole pane.\n\n#### Checks\n\n- `accept` filters the picker and drops, by extension, exact MIME type, or `type/*`.\n- Without `multiple`, a new file replaces the current one.\n- `max-size` (bytes, per file) rejects a larger file and sets a `fileTooLarge` validity error, cleared on the next change.\n- `required` with no files reports `valueMissing`.\n\n#### Value\n\n- The form value is one `File`, or, with `multiple`, a `FormData` with one entry per file under `name`.\n- `files` (read-only) is the current selection, and `clear()` empties it.\n- `dj-change` fires with `{ files }` when files are added or removed.\n\n- Queued and active uploads block validation. With `value-from=\"response\"` each file must have a successful response with a nonempty string or finite numeric ID, directly or under `id`. Failed or cancelled files must be retried or removed. Without this attribute, files remain the form values even after failure or cancellation.",
           "superclass": {
             "name": "DojoElement"
           },
@@ -5128,6 +5128,22 @@
               "default": "false",
               "attribute": "disabled",
               "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "valueFrom",
+              "type": {
+                "text": "\"file\" | \"response\""
+              },
+              "default": "\"file\"",
+              "attribute": "value-from"
+            },
+            {
+              "kind": "field",
+              "name": "uploadController",
+              "type": {
+                "text": "UploadController"
+              }
             },
             {
               "kind": "method",
@@ -5227,6 +5243,13 @@
                 "text": "boolean"
               },
               "fieldName": "disabled"
+            },
+            {
+              "name": "value-from",
+              "type": {
+                "text": "\"file\" | \"response\""
+              },
+              "fieldName": "valueFrom"
             }
           ],
           "cssParts": [
@@ -5248,6 +5271,42 @@
             },
             {
               "name": "remove",
+              "description": ""
+            },
+            {
+              "name": "progress",
+              "description": ""
+            },
+            {
+              "name": "status",
+              "description": ""
+            },
+            {
+              "name": "cancel",
+              "description": ""
+            },
+            {
+              "name": "retry",
+              "description": ""
+            },
+            {
+              "name": "queued",
+              "description": ""
+            },
+            {
+              "name": "uploading",
+              "description": ""
+            },
+            {
+              "name": "done",
+              "description": ""
+            },
+            {
+              "name": "failed",
+              "description": ""
+            },
+            {
+              "name": "cancelled",
               "description": ""
             },
             {

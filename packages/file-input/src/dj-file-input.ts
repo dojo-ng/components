@@ -1,15 +1,27 @@
 import { html, nothing } from "lit";
 import type { CSSResultGroup } from "lit";
 import { property, state, query } from "lit/decorators.js";
-import DojoElement, { DojoFormControl, FormControl } from "@dojo-ng/dojo-element";
+import DojoElement, { DojoFormControl, FormControl, reducedMotion } from "@dojo-ng/dojo-element";
 import { LocaleController, messages, registerDefaults } from "@dojo-ng/i18n";
 import "@dojo-ng/button";
 import "@dojo-ng/icon";
+import "@dojo-ng/progress";
+import type { UploadController, UploadEntry } from "@dojo-ng/upload";
 import styles from "./dj-file-input.styles.js";
 import { matchesAccept } from "./accept.js";
 
 const EN: Record<string, string> = {
 	chooseFile: "Choose file",
+	uploadQueued: "Queued",
+	uploadActive: "Uploading",
+	uploadDone: "Uploaded",
+	uploadFailed: "Upload failed",
+	uploadCancelled: "Cancelled",
+	uploadCancel: "Cancel",
+	uploadRetry: "Retry",
+	uploadAnnouncement: "{name}, {status}",
+	uploadPending: "Uploads still in progress",
+	uploadMissing: "Each file needs an upload ID. Retry or remove incomplete uploads.",
 	chooseFiles: "Choose files",
 	dropHint: "or drop files here",
 	dropzone: "Drop or paste files here",
@@ -24,8 +36,10 @@ const CLOSE_ICON = html`<svg viewBox="0 0 24 24" width="1em" height="1em" aria-h
  * `<dj-file-input>` — a form-associated file selector with a button that opens the system file
  * picker and a focusable drop zone.
  *
- * The component only selects files. It does not upload them or show previews. Selected files are
- * listed with their size and a remove button.
+ * By default the control selects files and lists their sizes. Set the JavaScript property
+ * `uploadController` to an `UploadController` from `@dojo-ng/upload` to upload accepted files.
+ * Each row shows progress and offers cancel or retry. Replacing the controller cancels its
+ * outstanding requests and starts the selection again with the new controller.
  *
  * #### Adding files
  * Files can arrive in four ways, and all of them go through the same checks:
@@ -48,11 +62,17 @@ const CLOSE_ICON = html`<svg viewBox="0 0 24 24" width="1em" height="1em" aria-h
  * - `files` (read-only) is the current selection, and `clear()` empties it.
  * - `dj-change` fires with `{ files }` when files are added or removed.
  *
- * Parts: `button`, `dropzone`, `list`, `item`, `remove`.
+ * - Queued and active uploads block validation. With `value-from="response"` each file must
+ *   have a successful response with a nonempty string or finite numeric ID, directly or under
+ *   `id`. Failed or cancelled files must be retried or removed. Without this attribute, files
+ *   remain the form values even after failure or cancellation.
+ *
+ * Parts: `button`, `dropzone`, `list`, `item`, `remove`, `progress`, `status`, `cancel`, `retry`,
+ * `queued`, `uploading`, `done`, `failed`, `cancelled`.
  * Event: `dj-change` (`{ files }`) on add and remove.
  */
 export class DjFileInput extends FormControl(DojoElement) implements Partial<DojoFormControl> {
-	static override styles: CSSResultGroup = styles;
+	static override styles: CSSResultGroup = [styles, reducedMotion];
 	static override version = "0.1.1";
 	static override focusable = true;
 	static formAssociated = true;
@@ -70,6 +90,81 @@ export class DjFileInput extends FormControl(DojoElement) implements Partial<Doj
 	@property() label?: string;
 	@property({ reflect: true }) name?: string;
 	@property({ type: Boolean, reflect: true }) disabled = false;
+
+	@property({ attribute: "value-from" }) valueFrom: "file" | "response" = "file";
+
+	#controller?: UploadController;
+	#entries: UploadEntry[] = [];
+	#sizeError?: string;
+
+	@property({ attribute: false }) uploadController?: UploadController;
+
+	protected override willUpdate(changed: Map<PropertyKey, unknown>) {
+		super.willUpdate(changed);
+		this.#attachController();
+	}
+
+	#attachController() {
+		const controller = this.uploadController;
+		if (controller === this.#controller) return;
+		this.#controller?.removeEventListener("change", this.#uploadChanged);
+		this.#cancelAll();
+		this.#controller = controller;
+		if (controller) {
+			this.#entries = this.items.map(file => controller.add(file));
+			if (this.isConnected) controller.addEventListener("change", this.#uploadChanged);
+		}
+		this.#sync();
+	}
+
+	override connectedCallback() {
+		super.connectedCallback();
+		this.#controller?.addEventListener("change", this.#uploadChanged);
+		this.#uploadChanged();
+	}
+
+	override disconnectedCallback() {
+		this.#controller?.removeEventListener("change", this.#uploadChanged);
+		super.disconnectedCallback();
+	}
+
+	#uploadChanged = (event?: Event) => {
+		if (event instanceof CustomEvent) {
+			const { entry, progress } = event.detail;
+			const index = this.#entries.indexOf(entry);
+			if (index < 0) return;
+			// Keep keyboard focus in the row when completion removes the cancel button.
+			if (entry.state === "done" || entry.state === "cancelled") {
+				const row = this.shadowRoot?.querySelectorAll("li")[index];
+				if (row && this.shadowRoot?.activeElement && row.querySelector("[part=cancel]") === this.shadowRoot?.activeElement) {
+					row.querySelector<HTMLElement>("[part=remove]")?.focus();
+				}
+			}
+			if (!progress) this.#sync();
+		} else {
+			this.#sync();
+		}
+		this.requestUpdate();
+	};
+
+	#cancelAll() {
+		// Cancel waiting entries first so aborting a request cannot start another selected file.
+		const entries = this.#entries.splice(0);
+		for (const entry of entries.filter(e => e.state === "queued")) this.#controller?.cancel(entry);
+		for (const entry of entries) if (entry.state === "uploading") this.#controller?.cancel(entry);
+	}
+
+	/** Ordered values shared by dj-form and native form submission. */
+	get submissionValues(): (File | string)[] {
+		if (this.valueFrom !== "response") return this.items.slice();
+		const ids: string[] = [];
+		for (const { state, response } of this.#entries) {
+			if (state !== "done") continue;
+			const id = response && typeof response === "object" && "id" in response ? response.id : response;
+			if ((typeof id === "string" && id.trim()) || Number.isFinite(id)) ids.push(String(id));
+		}
+		return ids;
+	}
 
 	constructor() {
 		super();
@@ -92,27 +187,32 @@ export class DjFileInput extends FormControl(DojoElement) implements Partial<Doj
 
 	/** Remove all selected files (no `dj-change`). */
 	clear() {
+		this.#cancelAll();
+		this.#sizeError = undefined;
 		this.items = [];
 		this.#sync();
 	}
 
-	formResetCallback() { this.items = []; this.#sync(); }
+	formResetCallback() { this.clear(); }
 
-	protected override firstUpdated() { this.#sync(); }
+	protected override updated(changed: Map<PropertyKey, unknown>) {
+		if (["valueFrom", "name", "multiple", "required"].some(key => changed.has(key))) this.#sync();
+	}
 
 	#msg(key: string, params?: Record<string, string | number>): string {
 		return messages.resolve("dj", this.#i18n.locale, key, params) ?? format(EN[key] ?? key, params);
 	}
 
-	#sync(sizeErrorFor?: string) {
-		// Form value: single File, or a FormData of entries under `name`. Skip entirely with no name.
+	#sync() {
+		const values = this.submissionValues;
+		const sizeErrorFor = this.#sizeError;
 		if (this.name) {
 			if (this.multiple) {
 				const fd = new FormData();
-				for (const f of this.items) fd.append(this.name, f);
+				for (const value of values) fd.append(this.name, value);
 				this.#internals.setFormValue(fd);
 			} else {
-				this.#internals.setFormValue(this.items[0] ?? null);
+				this.#internals.setFormValue(values[0] ?? null);
 			}
 		} else {
 			this.#internals.setFormValue(null);
@@ -121,6 +221,10 @@ export class DjFileInput extends FormControl(DojoElement) implements Partial<Doj
 		const anchor = this.native ?? undefined;
 		if (sizeErrorFor != null) {
 			this.#internals.setValidity({ customError: true }, this.#msg("fileTooLarge", { name: sizeErrorFor }), anchor);
+		} else if (this.#entries.some(e => e.state === "queued" || e.state === "uploading")) {
+			this.#internals.setValidity({ customError: true }, this.#msg("uploadPending"), anchor);
+		} else if (values.length !== this.items.length) {
+			this.#internals.setValidity({ customError: true }, this.#msg("uploadMissing"), anchor);
 		} else if (this.required && this.items.length === 0) {
 			this.#internals.setValidity({ valueMissing: true }, this.#msg("chooseFile"), anchor);
 		} else {
@@ -145,16 +249,36 @@ export class DjFileInput extends FormControl(DojoElement) implements Partial<Doj
 			}
 			return true;
 		});
-		if (this.multiple) this.items = [...this.items, ...withinSize];
-		else this.items = withinSize.length ? [withinSize[0]] : this.items;
-		this.#sync(sizeError);
+		if (withinSize.length) {
+			if (!this.multiple) {
+				this.#cancelAll();
+				this.items = [];
+			}
+			// Property assignment and addFiles() can happen in the same turn.
+			this.#attachController();
+			this.items = [...this.items, ...withinSize];
+			if (this.#controller) {
+				for (const file of withinSize) this.#entries.push(this.#controller.add(file));
+			}
+		}
+		this.#sizeError = sizeError;
+		this.#sync();
 		this.emit("dj-change", { detail: { files: this.items } });
 	}
 
 	#remove(index: number) {
+		if (this.isDisabled) return;
+		const focused = this.#hasFocus();
+		const [entry] = this.#entries.splice(index, 1);
+		if (entry) this.#controller?.cancel(entry);
+		this.#sizeError = undefined;
 		this.items = this.items.filter((_, i) => i !== index);
 		this.#sync();
 		this.emit("dj-change", { detail: { files: this.items } });
+		if (focused) void this.updateComplete.then(() => {
+			const buttons = this.shadowRoot!.querySelectorAll<HTMLElement>("[part=remove]");
+			(buttons[Math.min(index, buttons.length - 1)] ?? this).focus();
+		});
 	}
 
 	#openPicker = () => { if (!this.isDisabled) this.native.click(); };
@@ -198,6 +322,35 @@ export class DjFileInput extends FormControl(DojoElement) implements Partial<Doj
 		}
 	}
 
+	#uploadRow(entry: UploadEntry) {
+		const labels = {
+			queued: "uploadQueued", uploading: "uploadActive", done: "uploadDone",
+			failed: "uploadFailed", cancelled: "uploadCancelled",
+		};
+		const name = entry.file.name;
+		const status = this.#msg(labels[entry.state]);
+		const active = entry.state === "uploading";
+		const retry = entry.state === "failed";
+		const action = this.#msg(retry ? "uploadRetry" : "uploadCancel");
+		const milestone = Math.min(75, Math.floor(entry.percent / 25) * 25);
+		const announcement = active ? (milestone ? milestone + "%" : "") : status;
+		return html`
+			<span class="status" part=${"status " + entry.state}>${status}</span>
+			${active ? html`<dj-progress part="progress" .value=${entry.percent} .label=${name} show-output></dj-progress>` : nothing}
+			<span class="announce" aria-live="polite" aria-atomic="true">${announcement
+				? this.#msg("uploadAnnouncement", { name, status: announcement }) : ""}</span>
+			${active || retry || entry.state === "queued" ? html`
+				<dj-button kind="text" part=${retry ? "retry" : "cancel"} ?disabled=${this.isDisabled}
+					@click=${() => {
+						if (this.isDisabled) return;
+						if (retry) this.#controller?.retry(entry);
+						else this.#controller?.cancel(entry);
+					}}>
+					${action}<span class="announce"> ${name}</span>
+				</dj-button>` : nothing}
+		`;
+	}
+
 	override render() {
 		const disabled = this.isDisabled;
 		const chooseLabel = this.multiple ? this.#msg("chooseFiles") : this.#msg("chooseFile");
@@ -236,6 +389,7 @@ export class DjFileInput extends FormControl(DojoElement) implements Partial<Doj
 							return html`<li class="item" part="item">
 								<span class="name">${f.name}</span>
 								<span class="size">${this.#formatSize(f.size)}</span>
+								${this.#entries[i] ? this.#uploadRow(this.#entries[i]) : nothing}
 								<dj-button
 									part="remove"
 									class="remove"

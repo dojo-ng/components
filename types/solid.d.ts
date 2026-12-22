@@ -324,6 +324,8 @@ declare module "solid-js" {
         "label"?: DjFileInput["label"];
         "name"?: DjFileInput["name"];
         "disabled"?: DjFileInput["disabled"];
+        "value-from"?: DjFileInput["valueFrom"];
+        "uploadController"?: DjFileInput["uploadController"];
       };
       "dj-floating-action-button": JSX.HTMLAttributes<DjFloatingActionButton> & {
         "size"?: DjFloatingActionButton["size"];

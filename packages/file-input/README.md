@@ -4,7 +4,7 @@
 
 Part of [Dojo NG](../../README.md), a framework-agnostic web component library built on Lit. BSD-3-Clause.
 
-The component only selects files. It does not upload them or show previews. Selected files are listed with their size and a remove button.
+By default the control selects files and lists their sizes. Set the JavaScript property `uploadController` to an `UploadController` from `@dojo-ng/upload` to upload accepted files. Each row shows progress and offers cancel or retry. Replacing the controller cancels its outstanding requests and starts the selection again with the new controller.
 
 ## Install
 
@@ -48,6 +48,8 @@ Files can arrive in four ways, and all of them go through the same checks:
 - `files` (read-only) is the current selection, and `clear()` empties it.
 - `dj-change` fires with `{ files }` when files are added or removed.
 
+- Queued and active uploads block validation. With `value-from="response"` each file must have a successful response with a nonempty string or finite numeric ID, directly or under `id`. Failed or cancelled files must be retried or removed. Without this attribute, files remain the form values even after failure or cancellation.
+
 ## Properties
 
 `↻` marks an attribute reflected to the DOM; a dash means the property is set in JavaScript only.
@@ -61,6 +63,8 @@ Files can arrive in four ways, and all of them go through the same checks:
 | `label` | label | `string` | — |
 | `name` | name ↻ | `string` | — |
 | `disabled` | disabled ↻ | `boolean` | `false` |
+| `valueFrom` | value-from | `"file" \| "response"` | `"file"` |
+| `uploadController` | — | `UploadController` | — |
 
 ## CSS parts
 
@@ -69,6 +73,15 @@ Files can arrive in four ways, and all of them go through the same checks:
 - `list`
 - `item`
 - `remove`
+- `progress`
+- `status`
+- `cancel`
+- `retry`
+- `queued`
+- `uploading`
+- `done`
+- `failed`
+- `cancelled`
 - `label`
 
 ## Events
@@ -98,6 +111,49 @@ The app can push files the control did not capture — e.g. a paste or drop on a
   document.querySelector(".compose").addEventListener("paste", (e) => {
     if (e.clipboardData?.files.length) input.addFiles(e.clipboardData.files);
   });
+</script>
+```
+
+### Upload and submit IDs
+
+Install both packages. This endpoint accepts raw files and returns JSON such as `{ "id": "doc-42" }`. Submit the form after all uploads finish.
+
+```html
+<form method="post" action="/save">
+  <dj-file-input name="doc" multiple value-from="response"></dj-file-input>
+  <button>Save</button>
+</form>
+<script type="module">
+  import "@dojo-ng/file-input";
+  import { UploadController, xhrUpload } from "@dojo-ng/upload";
+
+  const upload = xhrUpload("/files", { responseType: "json" });
+  document.querySelector("dj-file-input").uploadController = new UploadController(upload);
+</script>
+```
+
+### Use a presigned S3 URL
+
+Use the same form with this replacement script. The signing endpoint returns a fresh PUT URL and object ID for each attempt. Configure storage CORS for the app origin, PUT and the signed content type.
+
+```html
+<script type="module">
+  import "@dojo-ng/file-input";
+  import { UploadController, xhrUpload } from "@dojo-ng/upload";
+
+  async function upload(file, context) {
+    const type = file.type || "application/octet-stream";
+    const ticket = await fetch("/sign", {
+      method: "POST", signal: context.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: file.name, type })
+    });
+    if (!ticket.ok) throw new Error("Could not sign upload");
+    const { url, id } = await ticket.json();
+    await xhrUpload(url, { method: "PUT", headers: { "Content-Type": type } })(file, context);
+    return id;
+  }
+  document.querySelector("dj-file-input").uploadController = new UploadController(upload);
 </script>
 ```
 

@@ -102,6 +102,7 @@ export const SUPPORT_PACKAGES = [
 	"store",
 	"nav-history",
 	"commands",
+	"upload",
 	"chart-financial",
 	"rich-text-headings",
 	"rich-text-lists",

@@ -354,6 +354,9 @@
     },
     {
       "path": "packages/command-palette"
+    },
+    {
+      "path": "packages/upload"
     }
   ]
 }

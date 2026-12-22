@@ -706,7 +706,7 @@ It has a saturation and brightness area, a hue slider, an optional opacity slide
 
 A form-associated file selector with a button that opens the system file picker and a focusable drop zone.
 
-The component only selects files. It does not upload them or show previews. Selected files are listed with their size and a remove button.
+By default the control selects files and lists their sizes. Set the JavaScript property `uploadController` to an `UploadController` from `@dojo-ng/upload` to upload accepted files. Each row shows progress and offers cancel or retry. Replacing the controller cancels its outstanding requests and starts the selection again with the new controller.
 
 #### Adding files
 
@@ -730,6 +730,8 @@ Files can arrive in four ways, and all of them go through the same checks:
 - `files` (read-only) is the current selection, and `clear()` empties it.
 - `dj-change` fires with `{ files }` when files are added or removed.
 
+- Queued and active uploads block validation. With `value-from="response"` each file must have a successful response with a nonempty string or finite numeric ID, directly or under `id`. Failed or cancelled files must be retried or removed. Without this attribute, files remain the form values even after failure or cancellation.
+
 | Property | Attribute | Type | Default |
 |---|---|---|---|
 | `accept` | accept | `string` | — |
@@ -739,8 +741,10 @@ Files can arrive in four ways, and all of them go through the same checks:
 | `label` | label | `string` | — |
 | `name` | name ↻ | `string` | — |
 | `disabled` | disabled ↻ | `boolean` | `false` |
+| `valueFrom` | value-from | `"file" \| "response"` | `"file"` |
+| `uploadController` | — | `UploadController` | — |
 
-**Parts:** `button`, `dropzone`, `list`, `item`, `remove`, `label`
+**Parts:** `button`, `dropzone`, `list`, `item`, `remove`, `progress`, `status`, `cancel`, `retry`, `queued`, `uploading`, `done`, `failed`, `cancelled`, `label`
 
 **Events:** `dj-change` (`{ files }`)
 

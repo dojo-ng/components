@@ -2164,6 +2164,53 @@ EXAMPLES["nav"] += [
    '<dj-nav label="Site" track>\n  <a href="/orders">Orders</a>\n  <a href="/settings">Settings</a>\n</dj-nav>\n<script type="module">\n  import { createPubSub } from "@dojo-ng/pubsub";\n  import { installHistory } from "@dojo-ng/history";\n  import "@dojo-ng/nav";\n  installHistory(createPubSub());\n</script>'),
 ]
 
+NOTES["upload"] = """
+Manage file uploads independently or attach a controller to a `dj-file-input`. Your app supplies the request and determines what a successful response means.
+
+#### Queue and progress
+- `new UploadController(upload, { concurrency: 3 })` runs up to three requests by default. Choose a positive integer.
+- `controller.add(file)` returns a distinct entry for each selection. Listen for `change` on the controller and read `event.detail.entry` for the current `file`, `state`, `percent`, `response` and `error`.
+- Entries start `queued`, become `uploading`, then finish as `done`, `failed` or `cancelled`. Use `controller.cancel(entry)` for queued or active work and `controller.retry(entry)` after failure. A retry has a new abort signal.
+- Implement `upload(file, { signal, onProgress })` as a promise. Pass the signal to the request, call `onProgress(percent)` with values from 0 to 100, and reject on failure. A completed request sets progress to 100.
+- Browser fetch has no standard upload progress event. Use `xhrUpload(url, options)` for byte progress when the total is known. It sends the raw file with POST by default, accepts `method`, `headers` and `responseType`, and rejects non-2xx responses.
+"""
+
+upload_examples = [
+ ("Upload and submit IDs", "Install both packages. This endpoint accepts raw files and returns JSON such as `{ \"id\": \"doc-42\" }`. Submit the form after all uploads finish.",
+  """<form method="post" action="/save">
+  <dj-file-input name="doc" multiple value-from="response"></dj-file-input>
+  <button>Save</button>
+</form>
+<script type="module">
+  import "@dojo-ng/file-input";
+  import { UploadController, xhrUpload } from "@dojo-ng/upload";
+
+  const upload = xhrUpload("/files", { responseType: "json" });
+  document.querySelector("dj-file-input").uploadController = new UploadController(upload);
+</script>"""),
+ ("Use a presigned S3 URL", "Use the same form with this replacement script. The signing endpoint returns a fresh PUT URL and object ID for each attempt. Configure storage CORS for the app origin, PUT and the signed content type.",
+  """<script type="module">
+  import "@dojo-ng/file-input";
+  import { UploadController, xhrUpload } from "@dojo-ng/upload";
+
+  async function upload(file, context) {
+    const type = file.type || "application/octet-stream";
+    const ticket = await fetch("/sign", {
+      method: "POST", signal: context.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: file.name, type })
+    });
+    if (!ticket.ok) throw new Error("Could not sign upload");
+    const { url, id } = await ticket.json();
+    await xhrUpload(url, { method: "PUT", headers: { "Content-Type": type } })(file, context);
+    return id;
+  }
+  document.querySelector("dj-file-input").uploadController = new UploadController(upload);
+</script>"""),
+]
+EXAMPLES["upload"] = upload_examples
+EXAMPLES["file-input"] += upload_examples
+
 NOTES.update({
  "commands": """
 A registry of app actions with keyboard shortcuts. It has no elements, so an app can use shortcuts

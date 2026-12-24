@@ -20,6 +20,7 @@ coverage
 
 # caches (Python loves to create these)
 __pycache__
+graphify-out
 
 # Editor / IDE local files
 .idea

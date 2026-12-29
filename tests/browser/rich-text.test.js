@@ -3,13 +3,11 @@
 // and the serialized DOM, the paste sanitizer's allowlist round-trip, form participation, and a
 // caret-anchored mentions menu. Plus an axe pass. The editor renders in LIGHT DOM.
 import { sendKeys } from "@web/test-runner-commands";
-import { mount, cleanup, make, assert, assertEqual, settleFrames } from "./helpers.js";
+import { mount, cleanup, make, assert, assertEqual, settleFrames, until } from "./helpers.js";
 import { assertNoViolations } from "./a11y.js";
 import { sanitizeHtml, defaultPlugins } from "../../packages/rich-text/dist/index.js";
 import { createMentionsPlugin } from "../../packages/rich-text-mentions/dist/index.js";
 import { criticMarkupPlugin } from "../../packages/rich-text-criticmarkup/dist/index.js";
-
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 describe("dj-rich-text", () => {
 	afterEach(cleanup);
@@ -101,14 +99,12 @@ describe("dj-rich-text", () => {
 
 		el.focus();
 		await sendKeys({ type: "@a" });
-		await wait(350); // debounce (150ms) + the async source resolve
-		await settleFrames();
-
-		const popup = [...document.body.querySelectorAll("dj-popup")].find((p) => p.open);
-		assert(popup, "typing the @ trigger opens the caret-anchored menu");
+		const popup = () => [...document.body.querySelectorAll("dj-popup")].find((p) => p.open);
 		// dj-list renders its items in shadow DOM; read the resolved options, not light-DOM text.
-		const labels = (popup.querySelector("dj-list")?.options ?? []).map((o) => o.label ?? o.value);
-		assert(labels.some((l) => /Alice/.test(l)), `the menu lists the matching mention (got ${JSON.stringify(labels)})`);
+		const labels = () => (popup()?.querySelector("dj-list")?.options ?? []).map((o) => o.label ?? o.value);
+		// The menu opens first and its options follow, after the debounce (150ms) and the async source.
+		await until(() => labels().length > 0, "typing the @ trigger opens the caret-anchored menu with options");
+		assert(labels().some((l) => /Alice/.test(l)), `the menu lists the matching mention (got ${JSON.stringify(labels())})`);
 	});
 
 	it("has no serious or critical accessibility violations", async () => {

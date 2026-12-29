@@ -2,13 +2,12 @@
 // dj-options-request and take setOptions answers; a late answer with an old epoch is dropped,
 // typing is debounced, the select pages on scroll, and the loading state is announced.
 import { sendKeys } from "@web/test-runner-commands";
-import { mount, cleanup, make, assert, assertEqual, settleFrames } from "./helpers.js";
+import { mount, cleanup, make, assert, assertEqual, settleFrames, until } from "./helpers.js";
 import { assertNoViolations } from "./a11y.js";
 import "../../packages/select/dist/index.js";
 import "../../packages/typeahead/dist/index.js";
 
 const DB = Array.from({ length: 1000 }, (_, i) => ({ value: `c${i}`, label: `City ${i}` }));
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function settle(...els) {
 	for (let i = 0; i < 3; i++) { for (const el of els) await el?.updateComplete; await settleFrames(); }
 }
@@ -31,16 +30,15 @@ describe("remote options", () => {
 	afterEach(cleanup);
 
 	it("typeahead debounces typing into one request per pause", async () => {
-		const el = await mount(make("dj-typeahead", { label: "City", remote: true, requestDelay: 150 }));
+		const el = await mount(make("dj-typeahead", { label: "City", remote: true, requestDelay: 1000 }));
 		const server = fakeServer(el);
 		el.focus();
 		await settle(el);
 		const opening = server.requests.length;
 		assertEqual(opening, 1, "focusing with no options asks once, at once");
 		await sendKeys({ type: "City 12" });
-		await wait(50);
 		assertEqual(server.requests.length, opening, "no request while still typing");
-		await wait(200);
+		await until(() => server.requests.length > opening, "a request after the pause");
 		assertEqual(server.requests.length, opening + 1, "one request after the pause");
 		assertEqual(server.requests.at(-1).query, "City 12", "with the whole query");
 		assertEqual(server.requests.at(-1).offset, 0, "from the start");

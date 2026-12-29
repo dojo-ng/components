@@ -1,7 +1,7 @@
 // dj-tree, in a real browser: clicking a chevron expands a parent (revealing children under
 // real layout) and emits dj-expand-change; clicking a row selects it and emits dj-select; plus
 // axe on a populated tree.
-import { mount, cleanup, make, assert, assertEqual } from "./helpers.js";
+import { mount, cleanup, make, assert, assertEqual, until } from "./helpers.js";
 import { assertNoViolations } from "./a11y.js";
 import { createPubSub } from "@dojo-ng/pubsub";
 import { installHistory } from "@dojo-ng/history";
@@ -257,9 +257,8 @@ describe("dj-tree (virtual)", () => {
 			await settle(el);
 			assertEqual(el.value, "g0");
 			h.back();
-			await wait(100);
+			await until(() => el.value === "g30-700", "Back reselects it");
 			await settle(el);
-			assertEqual(el.value, "g30-700", "Back reselects it");
 			const row = el.shadowRoot.querySelector('li[data-id="g30-700"]');
 			assert(row, "the deep row is rendered");
 			const ul = el.shadowRoot.querySelector("ul");

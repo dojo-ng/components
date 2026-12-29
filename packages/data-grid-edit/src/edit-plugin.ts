@@ -21,7 +21,7 @@ type Editing = { rowId: string; columnId: string } | null;
 
 /**
  * `editPlugin()` — CONTROLLED inline editing. Start editing with Enter or F2 on the active row
- * (its first editable column) or by double-clicking an editable cell. Commit with Enter or by
+ * (the active column in cell mode, the first editable column in row mode) or by double-clicking an editable cell. Commit with Enter or by
  * blurring the editor; cancel with Escape. On commit the plugin emits `dj-cell-commit`
  * `{ row, columnId, value, oldValue }` and NEVER mutates `data` — the consumer updates its store
  * and reassigns `grid.data`:
@@ -74,8 +74,12 @@ export function editPlugin(): DataGridPlugin {
 			if (c) c.updateComplete?.then(() => c.focus());
 		});
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); commit(ctx, cell, (e.currentTarget as unknown as { value: string }).value); }
-			else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(ctx); }
+			if (e.key !== "Enter" && e.key !== "Escape") return;
+			e.preventDefault();
+			e.stopPropagation();
+			if (e.key === "Enter") commit(ctx, cell, (e.currentTarget as unknown as { value: string }).value);
+			else cancel(ctx);
+			if (ctx.host.navigation === "cell") ctx.host.focus({ preventScroll: true });
 		};
 		const onBlur = (e: FocusEvent) => commit(ctx, cell, (e.currentTarget as unknown as { value: string }).value);
 
@@ -97,7 +101,7 @@ export function editPlugin(): DataGridPlugin {
 			// CAPTURE phase: keydown events are composed, so they pass through the host on the way down,
 			// and capturing lets us pre-empt the grid's own Enter→select before it runs.
 			const onKeydown = (e: KeyboardEvent) => {
-				if (editing) return; // the editor handles its own keys
+				if (editing || ctx.host.navigation === "cell") return; // cell mode dispatches through enterCell
 				if (e.key !== "Enter" && e.key !== "F2") return;
 				const row = ctx.table.getRowModel().rows[ctx.host.activeIndex];
 				if (!row) return;
@@ -112,6 +116,11 @@ export function editPlugin(): DataGridPlugin {
 				ctx.host.removeEventListener("keydown", onKeydown, true);
 				editing = null;
 			};
+		},
+		enterCell(cell, ctx) {
+			if (!editableOf(ctx, cell.column.id)) return false;
+			start(ctx, cell.row.id, cell.column.id);
+			return true;
 		},
 		renderCell(cell, ctx) {
 			return isEditing(cell) ? editor(ctx, cell) : undefined;

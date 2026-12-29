@@ -45,6 +45,8 @@ export interface DataGridPlugin {
 	tableOptions?(): Partial<TableOptionsResolved<Row>>;
 	/** Wire listeners/controllers after the table exists. Return a disposer. */
 	setup?(ctx: DataGridContext): (() => void) | void;
+	/** Enter or F2 in cell navigation. Return true to mount an editor and take focus. */
+	enterCell?(cell: Cell<Row, unknown>, ctx: DataGridContext): boolean;
 	/** REPLACE a cell's content. First non-undefined in array order wins; else core default. */
 	renderCell?(cell: Cell<Row, unknown>, ctx: DataGridContext): TemplateResult | string | undefined;
 	/** REPLACE a column header's content. First non-undefined in array order wins; else the core

@@ -40,3 +40,12 @@ export const settleFrames = async () => {
 	await nextFrame();
 	await nextFrame();
 };
+
+/** Poll until `check()` is truthy. Use this, not a fixed wait, for anything a slow machine can delay. */
+export async function until(check, message, timeout = 10000) {
+	const deadline = performance.now() + timeout;
+	while (!check()) {
+		if (performance.now() > deadline) throw new Error(`timed out: ${message}`);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	}
+}

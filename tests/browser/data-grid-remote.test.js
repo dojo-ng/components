@@ -6,7 +6,7 @@
 // WTR cannot drag a native scrollbar thumb, so the drag is simulated the way a thumb drag reaches
 // the page: the grid scroller's scrollTop moving to its maximum in steps, one per animation frame, each step
 // far more than a screen. The grid sees the same jump-and-hold it would see from a real thumb.
-import { mount, cleanup, make, assert, assertEqual, nextFrame, settleFrames } from "./helpers.js";
+import { mount, cleanup, make, assert, assertEqual, nextFrame, settleFrames, until } from "./helpers.js";
 import "../../packages/data-grid/dist/index.js";
 
 // @tanstack/table-core reads `process.env.NODE_ENV`; the unbundled test-runner page has no
@@ -32,7 +32,7 @@ describe("dj-data-grid remote rows", () => {
 		const onError = (e) => errors.push(String(e.message ?? e));
 		window.addEventListener("error", onError);
 		try {
-			const grid = make("dj-data-grid", { columns: COLUMNS, rowCount: TOTAL, rowHeight: 36, height: "320px", getRowId: (r) => r.id });
+			const grid = make("dj-data-grid", { columns: COLUMNS, rowCount: TOTAL, rowHeight: 36, height: "320px", settleMs: 1000, getRowId: (r) => r.id });
 			const requests = [];
 			let answeredAt = 0;
 			grid.addEventListener("dj-rows-request", (e) => {
@@ -57,8 +57,9 @@ describe("dj-data-grid remote rows", () => {
 			}
 			assertEqual(requests.length, 1, "nothing is requested while the thumb moves");
 
-			// Let the settle hold (100 ms) expire and the request go out.
-			await wait(150);
+			// Let the settle hold expire and the request go out. The hold is long (1 s, not the default
+			// 100 ms) so a slow frame during the drag is not taken for the thumb coming to rest.
+			await until(() => requests.length > 1, "the request after the drag");
 			await settleFrames();
 			assertEqual(requests.length, 2, `one request after the drag (got ${JSON.stringify(requests.slice(1))})`);
 			const last = requests[1];

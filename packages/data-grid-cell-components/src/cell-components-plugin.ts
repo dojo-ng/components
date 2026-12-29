@@ -1,4 +1,4 @@
-import { html, type TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import "@dojo-ng/button";
 import { defineDataGridPlugin, type DataGridContext, type DataGridPlugin, type Row } from "@dojo-ng/data-grid";
 
@@ -20,8 +20,7 @@ declare module "@dojo-ng/data-grid" {
  * default. Two prebuilt helpers ({@link actionButton}, {@link checkmarkCell}) cover the common
  * cases without authoring a template.
  *
- * Interactivity note: buttons inside cells are reachable by mouse and touch today. Cell-level
- * keyboard navigation is a later core feature and is not provided here.
+ * In cell mode Enter or F2 focuses the first widget. Escape returns focus to the grid.
  */
 export function cellComponentsPlugin(): DataGridPlugin {
 	return defineDataGridPlugin({
@@ -52,6 +51,8 @@ export function actionButton(label: string, action: string, opts: ActionButtonOp
 	return (value, row, ctx) => html`<dj-button
 		kind=${opts.kind ?? "text"}
 		aria-label=${label}
+		tabindex=${ctx.host.navigation === "cell" ? "-1" : nothing}
+		?data-grid-action=${ctx.host.navigation === "cell"}
 		?disabled=${opts.disabled?.(value, row) ?? false}
 		@click=${(e: Event) => { e.stopPropagation(); ctx.host.emit("dj-cell-action", { detail: { action, row } }); }}
 	>${opts.icon ?? label}</dj-button>`;

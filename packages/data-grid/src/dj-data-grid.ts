@@ -1,7 +1,9 @@
+import { clipboardFormats } from "./clipboard.js";
+import { getLocale, messages, registerDefaults } from "@dojo-ng/i18n";
 import { html, nothing, type TemplateResult } from "lit";
 import { property, state, query } from "lit/decorators.js";
 import { ref } from "lit/directives/ref.js";
-import DojoElement, { isTextEntryTarget } from "@dojo-ng/dojo-element";
+import DojoElement, { isTextEntryTarget, isFocusable } from "@dojo-ng/dojo-element";
 import {
 	createTable, getCoreRowModel, getSortedRowModel, functionalUpdate,
 	type Table, type TableOptionsResolved, type TableState, type ColumnDef, type Cell, type Header as TableHeader,
@@ -14,6 +16,12 @@ import { PINNED_FALLBACK, layoutColumns, resolveColumnState, sameColumnState, ty
 import styles from "./dj-data-grid.styles.js";
 
 export type Row = Record<string, unknown>;
+
+registerDefaults("dj", {
+	gridCopyLoaded: "Copied loaded rows only.",
+	gridCopyEmpty: "No loaded rows to copy.",
+	gridCopyFailed: "Could not copy to the clipboard.",
+});
 
 /** Plugins that need every row on the client, by `name`. Remote mode leaves them out. */
 const REMOTE_UNSUPPORTED = new Set(["tree", "groups", "filter", "pagination", "edit", "detail", "export"]);
@@ -147,9 +155,17 @@ export type ActivationMode = "none" | "click" | "double";
  *   from code does not fire it, the same way setting a native input's `value` fires no `change`.
  *
  * #### Keyboard
- * - The grid is one tab stop. ArrowUp and ArrowDown move the active row, PageUp and PageDown
- *   move by a screen, Home and End go to the first and last row, Space selects, and Enter
- *   activates (see `activation`).
+ * - The grid is one tab stop. ArrowUp and ArrowDown move a row. PageUp and PageDown move
+ *   a screen. In the default row mode, Home and End go to the first and last row, Space
+ *   selects, and Enter activates (see `activation`).
+ * - With `navigation="cell"`, Left and Right follow visible columns (mirrored in RTL).
+ *   Home and End move within the row, Ctrl+Home and Ctrl+End reach the grid corners.
+ *   The active cell exposes `part="cell--active"`. Moving the cursor adds `columnId`
+ *   to `dj-active-change`, including on unloaded rows.
+ * - In cell mode Enter or F2 enters an editor or focuses the first widget. Tab and Shift+Tab
+ *   cycle between widgets in that cell. Escape returns to cell navigation.
+ * - Ctrl+C or Command+C copies selected rows in row mode, or the current cell in cell mode.
+ *   A toolbar button can call `copySelection()` from its click handler.
  * - Sorting from the keyboard: ArrowUp on the first row moves to the header row. Left and Right
  *   move between headers (mirrored in right-to-left layouts), Home and End go to the first and
  *   last header, Enter or Space sorts the column, and ArrowDown returns to the first row.
@@ -159,6 +175,17 @@ export type ActivationMode = "none" | "click" | "double";
  *   checkbox) is never inside one.
  * - Keys typed into a control inside the grid (a filter input, an edit field) go to that
  *   control, not the grid.
+ *
+ * #### Copying to a spreadsheet
+ * - Use row mode to copy a selection across visible data columns in display order. In cell
+ *   mode the active cell takes precedence over selected rows. The clipboard gets tab-separated
+ *   text and an HTML table. Both use the displayed value from `formatsPlugin` when available.
+ * - `await grid.copySelection()` returns true after writing to the clipboard. It returns false
+ *   when nothing can be copied or the browser denies access. Use HTTPS or localhost and call
+ *   the method directly from a user gesture. Text inputs keep their native copy shortcut.
+ * - With remote select-all, only loaded rows are copied. The grid excludes deselected rows
+ *   and announces the limitation. Copying never fetches missing rows.
+ * - Cell range selection and spreadsheet paste are planned for the enterprise layer.
  *
  * #### Columns: `columnState`
  * - `columnState` is the user's column layout: `{ sizing, order, pinning, visibility }`. `sizing`
@@ -173,7 +200,7 @@ export type ActivationMode = "none" | "click" | "double";
  *   measured once and kept at that width. `GridColumn.pinned` sets the starting value.
  * - `minWidth` and `maxWidth` on a column limit its width, and `minWidth` is also the floor of a
  *   flexible track. When the columns are wider than the grid, the body scrolls sideways and the
- *   header follows; Left and Right on a body row scroll it from the keyboard.
+ *   header follows. In row mode, Left and Right scroll horizontally.
  * - The UI to resize, reorder, pin, and hide columns is the `columnsPlugin` from
  *   `@dojo-ng/data-grid-columns`. A plugin column placed before every app column (the checkbox
  *   column) stays first, and joins the pinned start group when there is one.
@@ -252,18 +279,18 @@ export type ActivationMode = "none" | "click" | "double";
  *   scrollbar cannot reach the end. Lower `rowHeight` raises the limit.
  *
  * Events: `dj-sort`, `dj-selection-change` (detail `{ rows, ids, all, except, count }`), `dj-activate` (detail `{ row, index }`, where `row` is
- * the original row data), `dj-active-change` (detail `{ index, row }`), `dj-range-change` (detail `{ start, end, count, rendered }` — inclusive
+ * the original row data), `dj-active-change` (detail `{ index, row }` plus `columnId` in cell mode), `dj-range-change` (detail `{ start, end, count, rendered }` — inclusive
  * first and last rendered row-model indices, the total row count, and the full index list; `start`
  * and `end` are -1 when nothing is rendered), `dj-rows-request` (detail `{ start, end, epoch, reason }`,
  * remote mode only), `dj-column-state-change` (detail: the `columnState`). Parts: `grid`, `head`,
- * `row`, `row--active`, `row--selected`, `row--placeholder`, `cell`, `chrome-top`, `chrome-bottom`,
+ * `row`, `row--active`, `row--selected`, `row--placeholder`, `cell`, `cell--active`, `chrome-top`, `chrome-bottom`,
  * `subhead`, `sort-button`.
  *
  * @cssprop --dj-data-grid-placeholder - The bar drawn in each cell of a row that is not loaded yet.
  */
 export class DjDataGrid extends DojoElement {
 	static override styles = styles;
-	static override version = "0.6.1";
+	static override version = "0.7.0";
 	static override focusable = true;
 
 	@property({ type: Array }) columns: GridColumn[] = [];
@@ -299,6 +326,10 @@ export class DjDataGrid extends DojoElement {
 	/** Remote mode: every row is selected except those in `rowSelection`. Set by `selectAll()`,
 	 *  cleared by `clearSelection()`. Always false outside remote mode. */
 	@state() allSelected = false;
+	/** Keyboard cursor unit. Cell mode follows visible columns in display order. */
+	@property({ reflect: true }) navigation: "row" | "cell" = "row";
+	@state() private activeColumnId?: string;
+	#lastBodyColumn = -1;
 	@state() activeIndex = 0;
 	/** The header cell holding the keyboard position, or null while it is on a body row. ArrowUp
 	 *  from row 0 moves it into the header row; ArrowDown or a row click moves it back. */
@@ -447,7 +478,7 @@ export class DjDataGrid extends DojoElement {
 			const row = this.#rowAt(i);
 			if (row) {
 				this.#pendingActive = undefined;
-				this.emit("dj-active-change", { detail: { index: i, row: row.original } });
+				this.#announceActive(i, row.original);
 			}
 		}
 		return true;
@@ -1073,6 +1104,17 @@ export class DjDataGrid extends DojoElement {
 		this.#measurePinned();
 		this.#syncHead();
 		if (c.has("headerCol") && this.headerCol !== null) this.#revealHeader(this.headerCol);
+		// Column state updates can reorder the same ID without a property change.
+		// Do not snap the scroller back during ordinary manual scrolling.
+		if (this.navigation === "cell" && this.headerCol === null) {
+			const headers = this.#headers();
+			const col = this.#columnIndex(headers);
+			this.activeColumnId = headers[col]?.column.id;
+			if (col >= 0 && (col !== this.#lastBodyColumn || c.has("activeIndex") || c.has("activeColumnId"))) {
+				this.#revealHeader(col);
+			}
+			this.#lastBodyColumn = col;
+		} else this.#lastBodyColumn = -1;
 	}
 	/** Scroll the body sideways so header `i` is not off screen or under a pinned column. */
 	#revealHeader(i: number) {
@@ -1110,14 +1152,72 @@ export class DjDataGrid extends DojoElement {
 
 	/** Move the active row on a user gesture and announce it. Programmatic `activeIndex`
 	 *  assignments bypass this on purpose, so they stay silent. */
-	#setActive(index: number) {
+	#setActive(index: number, columnId?: string) {
+		const previous = this.#activeColumn();
+		const next = this.navigation === "cell" ? columnId ?? previous : undefined;
 		this.headerCol = null;
-		if (index === this.activeIndex) return;
+		if (index === this.activeIndex && previous === next) return;
+		this.activeColumnId = next;
 		this.activeIndex = index;
 		const row = this.#rowAt(index);
 		// A placeholder: announce now, and again with the row when its block lands (setRows).
 		this.#pendingActive = this.#isRemote && !row ? index : undefined;
-		this.emit("dj-active-change", { detail: { index, row: row?.original } });
+		this.#announceActive(index, row?.original);
+	}
+
+	#columnIndex(headers: TableHeader<Row, unknown>[]) {
+		return headers.length ? Math.max(0, headers.findIndex(h => h.column.id === this.activeColumnId)) : -1;
+	}
+
+	#activeColumn() {
+		if (this.navigation !== "cell") return undefined;
+		const headers = this.#headers();
+		return headers[this.#columnIndex(headers)]?.column.id;
+	}
+
+	#announceActive(index: number, row: Row | undefined) {
+		const columnId = this.#activeColumn();
+		const detail = columnId === undefined ? { index, row } : { index, row, columnId };
+		this.emit("dj-active-change", { detail });
+	}
+
+	#clickedColumn(e: MouseEvent) {
+		if (this.navigation !== "cell") return undefined;
+		return (e.target as Element).closest<HTMLElement>(".cell[data-column]")?.dataset.column;
+	}
+
+	#cellKey(e: KeyboardEvent, count: number) {
+		const headers = this.#headers();
+		if (!count || !headers.length) return false;
+		const last = headers.length - 1;
+		const current = this.#columnIndex(headers);
+		let col = current;
+		let row = this.activeIndex;
+		switch (e.key) {
+			case "ArrowUp":
+				if (row !== 0) return false;
+				this.headerCol = current;
+				e.preventDefault();
+				return true;
+			case "ArrowLeft":
+			case "ArrowRight": {
+				const rtl = getComputedStyle(this).direction === "rtl";
+				col += (e.key === "ArrowRight") !== rtl ? 1 : -1;
+				break;
+			}
+			case "Home":
+			case "End":
+				col = e.key === "Home" ? 0 : last;
+				if (e.ctrlKey) row = e.key === "Home" ? 0 : count - 1;
+				break;
+			default: return false;
+		}
+		e.preventDefault();
+		col = Math.max(0, Math.min(last, col));
+		this.#setActive(row, headers[col].column.id);
+		this.#virtualizer?.scrollToIndex(row, { align: "auto" });
+		if (col === current) this.#revealHeader(col);
+		return true;
 	}
 	private move(delta: number) {
 		const n = this.#rowTotal();
@@ -1125,13 +1225,112 @@ export class DjDataGrid extends DojoElement {
 		this.#setActive(Math.min(n - 1, Math.max(0, this.activeIndex + delta)));
 		this.#virtualizer?.scrollToIndex(this.activeIndex, { align: "auto" });
 	}
+	#widgets(cell: Element) {
+		return Array.from(cell.querySelectorAll<HTMLElement>("*")).filter(el =>
+			isFocusable(el) || el.matches("dj-button[data-grid-action]:not([disabled])"));
+	}
+
+	#enterCell() {
+		const id = this.#activeColumn();
+		const cell = this.#rowAt(this.activeIndex)?.getVisibleCells().find(c => c.column.id === id);
+		if (!cell) return false;
+		for (const plugin of this.#active) {
+			if (plugin.enterCell?.(cell, this.#ctx)) return true;
+		}
+		const target = this.renderRoot.querySelector('[part~="cell--active"]');
+		const first = target && this.#widgets(target)[0];
+		if (!first) return false;
+		first.focus();
+		return true;
+	}
+
+	// Widget keys belong to the widget, including arrows and Space. Editors may consume
+	// Escape themselves to cancel their draft before returning focus.
+	#widgetKey(e: KeyboardEvent) {
+		const target = e.target as Element;
+		const cell = target.closest(".cell");
+		if (!cell) return false;
+		if (e.key === "Escape") {
+			e.preventDefault();
+			this.focus({ preventScroll: true });
+		} else if (e.key === "Tab") {
+			const widgets = this.#widgets(cell);
+			if (widgets.length) {
+				e.preventDefault();
+				const i = widgets.findIndex(w => w.contains(target));
+				widgets[(i + (e.shiftKey ? -1 : 1) + widgets.length) % widgets.length].focus();
+			}
+		}
+		return true;
+	}
+
+	@state() private copyStatus = "";
+
+	/** Copy selected rows or the active cell. Call from a user gesture, e.g. a toolbar button.
+	 * Returns false for an empty selection, an unloaded cell or an unavailable clipboard. */
+	async copySelection(): Promise<boolean> {
+		this.copyStatus = "";
+		const cellMode = this.navigation === "cell";
+		const loadedOnly = !cellMode && this.#isRemote && this.allSelected;
+		const active = cellMode ? this.#rowAt(this.activeIndex) : undefined;
+		const rows = cellMode ? (active ? [active] : [])
+			: (this.#table?.getPrePaginationRowModel().rows ?? []).filter(row => this.#isSelected(row));
+		const id = this.#activeColumn();
+		// Skip structural columns (selection checkboxes, drag handles) when copying rows.
+		const dataColumns = new Set(this.columns.map(column => column.id));
+		const formatter = this.#active.find(plugin => plugin.name === "formats");
+		const announce = (key: string) => { this.copyStatus = messages.resolve("dj", getLocale(this), key) ?? ""; };
+		try {
+			const values = rows.map(row => row.getVisibleCells()
+				.filter(cell => cellMode ? cell.column.id === id : dataColumns.has(cell.column.id))
+				.map(cell => {
+					const formatted = formatter?.renderCell?.(cell, this.#ctx);
+					return typeof formatted === "string" ? formatted : String(cell.getValue() ?? "");
+				}));
+			if (!values[0]?.length) {
+				if (loadedOnly) announce("gridCopyEmpty");
+				return false;
+			}
+			const { text, html } = clipboardFormats(values);
+			await navigator.clipboard.write([new ClipboardItem({
+				"text/plain": new Blob([text], { type: "text/plain" }),
+				"text/html": new Blob([html], { type: "text/html" }),
+			})]);
+			if (loadedOnly) announce("gridCopyLoaded");
+			return true;
+		} catch {
+			announce("gridCopyFailed");
+			return false;
+		}
+	}
+
 	private onKeyDown(e: KeyboardEvent) {
+		if (this.navigation === "cell" && this.#widgetKey(e)) return;
 		// Keys typed into a filter input (or any text control in the grid) belong to that control.
 		if (isTextEntryTarget(e)) return;
 		// Keys in a header control's own UI (an open column menu) belong to that control.
 		if (e.composedPath().some((n) => (n as Element).classList?.contains("hextras"))) return;
-		if (this.headerCol !== null) { this.#onHeaderKey(e); return; }
+		if (e.target === this.scrollEl && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
+			e.key.toLowerCase() === "c" && this.headerCol === null && !e.defaultPrevented &&
+			(this.navigation === "cell" || this.allSelected || Object.keys(this.rowSelection).length)) {
+			e.preventDefault();
+			void this.copySelection();
+			return;
+		}
+		if (this.headerCol !== null) {
+			if (this.navigation === "cell" && e.ctrlKey && (e.key === "Home" || e.key === "End") &&
+				this.#cellKey(e, this.#rowTotal())) return;
+			this.#onHeaderKey(e);
+			return;
+		}
 		const n = this.#rowTotal();
+		if (this.navigation === "cell") {
+			if (this.#cellKey(e, n)) return;
+			if ((e.key === "Enter" || e.key === "F2") && this.#enterCell()) {
+				e.preventDefault();
+				return;
+			}
+		}
 		switch (e.key) {
 			case "ArrowDown": e.preventDefault(); this.move(1); break;
 			case "ArrowUp":
@@ -1183,7 +1382,7 @@ export class DjDataGrid extends DojoElement {
 			case "ArrowDown":
 				e.preventDefault();
 				this.headerCol = null;
-				if (this.#rowTotal()) { this.#setActive(0); this.#virtualizer?.scrollToIndex(0); }
+				if (this.#rowTotal()) { this.#setActive(0, header?.column.id); this.#virtualizer?.scrollToIndex(0); }
 				break;
 			case "Enter":
 			case " ": {
@@ -1224,7 +1423,7 @@ export class DjDataGrid extends DojoElement {
 		// cursor moves, so the plugin can still see where it was.
 		let claimed = false;
 		for (const p of this.#active) if (p.rowClick?.(e, index, this.#ctx) === true) { claimed = true; break; }
-		this.#setActive(index);
+		this.#setActive(index, this.#clickedColumn(e));
 		if (claimed) return;
 		if (this.activation === "none") { this.toggleAt(index); return; }
 		// Ctrl/Cmd toggles this row; Shift is the range gesture (owned by the select plugin).
@@ -1368,8 +1567,13 @@ export class DjDataGrid extends DojoElement {
 		// be scrolled out of the rendered window, so omit it then.
 		const activeRendered = virtualItems.some((vi) => vi.index === this.activeIndex);
 		const headerCol = this.headerCol === null || !headers.length ? null : Math.min(this.headerCol, headers.length - 1);
-		const activeId = headerCol !== null ? `h-${headerCol}` : n && activeRendered ? `r-${this.activeIndex}` : nothing;
+		const cellMode = this.navigation === "cell";
+		const col = cellMode ? this.#columnIndex(headers) : -1;
+		const bodyId = cellMode ? (col < 0 ? nothing : `c-${this.activeIndex}-${col}`) : `r-${this.activeIndex}`;
+		const activeId = headerCol !== null ? `h-${headerCol}` : n && activeRendered ? bodyId : nothing;
+		const activeCell = (row: number, i: number) => headerCol === null && row === this.activeIndex && i === col;
 		return html`
+			<div class="copy-status" role="status">${this.copyStatus}</div>
 			<div class="wrap" style=${printing ? "display:none" : nothing}>
 				${chromeTops.map((c) => html`<div part="chrome-top" class="chrome">${c}</div>`)}
 				<div part="grid" class="grid" role="grid" tabindex="0" style=${`height:calc(${this.height} + ${this.#headH}px)`} aria-rowcount=${n + headerRows} aria-colcount=${headers.length} aria-multiselectable=${this.selectionMode === "multiple" ? "true" : nothing} aria-activedescendant=${activeId} @keydown=${this.onKeyDown}>
@@ -1413,8 +1617,11 @@ export class DjDataGrid extends DojoElement {
 									part=${active ? "row row--placeholder row--active" : "row row--placeholder"}
 									role="row" aria-rowindex=${vi.index + headerRows + 1} aria-busy="true"
 									style=${`transform:translateY(${vi.start - m}px);height:${vi.size}px;grid-template-columns:${template}`}
-									@click=${() => this.#setActive(vi.index)}>
-									${headers.map((h, i) => html`<div part="cell" class="cell ${pins[i].cls}" style=${pins[i].style || nothing} data-column=${h.column.id} role="gridcell" aria-colindex=${i + 1}><span class="ph"></span></div>`)}
+									@click=${(e: MouseEvent) => this.#setActive(vi.index, this.#clickedColumn(e))}>
+									${headers.map((h, i) => html`<div
+										id=${cellMode ? `c-${vi.index}-${i}` : nothing}
+										part=${activeCell(vi.index, i) ? "cell cell--active" : "cell"}
+										class="cell ${pins[i].cls}" style=${pins[i].style || nothing} data-column=${h.column.id} role="gridcell" aria-colindex=${i + 1}><span class="ph"></span></div>`)}
 								</div>`;
 							}
 							if (!row) return nothing;
@@ -1434,7 +1641,10 @@ export class DjDataGrid extends DojoElement {
 								${ref((el) => el && applyRowAttrs(el as Element, this.#rowAttributes(row, vi.index, selected)))}
 								@click=${(e: MouseEvent) => this.#onRowClick(e, vi.index)}
 								@dblclick=${(e: MouseEvent) => this.#onRowDblClick(e, vi.index)}>
-								${row.getVisibleCells().map((cell, i) => html`<div part="cell" class="cell ${pins[i]?.cls ?? ""}" style=${pins[i]?.style || nothing} data-column=${cell.column.id} role="gridcell" aria-colindex=${i + 1}>${this.#cellContent(cell)}</div>`)}
+								${row.getVisibleCells().map((cell, i) => html`<div
+										id=${cellMode ? `c-${vi.index}-${i}` : nothing}
+										part=${activeCell(vi.index, i) ? "cell cell--active" : "cell"}
+										class="cell ${pins[i]?.cls ?? ""}" style=${pins[i]?.style || nothing} data-column=${cell.column.id} role="gridcell" aria-colindex=${i + 1}>${this.#cellContent(cell)}</div>`)}
 							</div>`;
 							if (!hasDetail) return rowTpl;
 							const detail = this.#detailContent(row);
@@ -1468,7 +1678,7 @@ declare global {
 		"dj-sort": CustomEvent<{ sorting: SortingState }>;
 		"dj-selection-change": CustomEvent<GridSelection & { rows: Row[] }>;
 		"dj-activate": CustomEvent<{ row: Row; index: number }>;
-		"dj-active-change": CustomEvent<{ index: number; row: Row | undefined }>;
+		"dj-active-change": CustomEvent<{ index: number; row: Row | undefined; columnId?: string }>;
 		"dj-range-change": CustomEvent<{ start: number; end: number; count: number; rendered: number[] }>;
 		"dj-rows-request": CustomEvent<{ start: number; end: number; epoch: number; reason: "range" | "selection" }>;
 		"dj-column-state-change": CustomEvent<GridColumnState>;

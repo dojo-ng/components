@@ -16,15 +16,22 @@ npm install @dojo-ng/data-grid
 
 Import the package to register the custom element, then use the tag.
 
-TanStack-backed; provide `columns` and `data`, set a `height`.
+Move with the arrow keys and press Ctrl+C or Command+C. The button copies the same value.
 
 ```html
-<dj-data-grid id="dg" height="320px" selection-mode="multiple"></dj-data-grid>
+<dj-data-grid id="prices" navigation="cell"></dj-data-grid>
+<button id="copy-price">Copy active cell</button>
 <script type="module">
   import "@dojo-ng/data-grid";
-  const el = document.getElementById("dg");
-  el.columns = [{ id: "name", header: "Name" }, { id: "age", header: "Age" }];
-  el.data = Array.from({ length: 1000 }, (_, i) => ({ name: "Row " + i, age: i }));
+  import { formatsPlugin } from "@dojo-ng/data-grid-formats";
+  const grid = document.getElementById("prices");
+  grid.plugins = [formatsPlugin()];
+  grid.columns = [
+    { id: "item", header: "Item" },
+    { id: "price", header: "Price", format: { kind: "currency", currency: "USD" } }
+  ];
+  grid.data = [{ item: "Notebook", price: 4.5 }, { item: "Pen", price: 1.25 }];
+  document.getElementById("copy-price").onclick = () => grid.copySelection();
 </script>
 ```
 
@@ -70,10 +77,20 @@ TanStack-backed; provide `columns` and `data`, set a `height`.
 
 ## Keyboard
 
-- The grid is one tab stop. ArrowUp and ArrowDown move the active row, PageUp and PageDown move by a screen, Home and End go to the first and last row, Space selects, and Enter activates (see `activation`).
+- The grid is one tab stop. ArrowUp and ArrowDown move a row. PageUp and PageDown move a screen. In the default row mode, Home and End go to the first and last row, Space selects, and Enter activates (see `activation`).
+- With `navigation="cell"`, Left and Right follow visible columns (mirrored in RTL). Home and End move within the row, Ctrl+Home and Ctrl+End reach the grid corners. The active cell exposes `part="cell--active"`. Moving the cursor adds `columnId` to `dj-active-change`, including on unloaded rows.
+- In cell mode Enter or F2 enters an editor or focuses the first widget. Tab and Shift+Tab cycle between widgets in that cell. Escape returns to cell navigation.
+- Ctrl+C or Command+C copies selected rows in row mode, or the current cell in cell mode. A toolbar button can call `copySelection()` from its click handler.
 - Sorting from the keyboard: ArrowUp on the first row moves to the header row. Left and Right move between headers (mirrored in right-to-left layouts), Home and End go to the first and last header, Enter or Space sorts the column, and ArrowDown returns to the first row.
 - A sortable header holds a `<button part="sort-button">`, which is not a tab stop of its own. `aria-sort` is `ascending` or `descending` on the sorted column and absent elsewhere. A column with `sortable: false` gets no button, so a plugin control in its header (the select-all checkbox) is never inside one.
 - Keys typed into a control inside the grid (a filter input, an edit field) go to that control, not the grid.
+
+## Copying to a spreadsheet
+
+- Use row mode to copy a selection across visible data columns in display order. In cell mode the active cell takes precedence over selected rows. The clipboard gets tab-separated text and an HTML table. Both use the displayed value from `formatsPlugin` when available.
+- `await grid.copySelection()` returns true after writing to the clipboard. It returns false when nothing can be copied or the browser denies access. Use HTTPS or localhost and call the method directly from a user gesture. Text inputs keep their native copy shortcut.
+- With remote select-all, only loaded rows are copied. The grid excludes deselected rows and announces the limitation. Copying never fetches missing rows.
+- Cell range selection and spreadsheet paste are planned for the enterprise layer.
 
 ## Columns: `columnState`
 
@@ -81,7 +98,7 @@ TanStack-backed; provide `columns` and `data`, set a `height`.
 - Set it from saved settings to restore a layout. Ids the grid no longer has are dropped, and columns added since come back at their declared place. Setting it emits nothing.
 - `dj-column-state-change` fires with the whole state when the user changes the layout through a plugin, so storing it is one listener: store `e.detail`, set `columnState` on load.
 - Pinned columns stay put while the body scrolls sideways (`position: sticky`, so right-to-left layouts mirror them). A pinned column needs a fixed width; one with a flexible track is measured once and kept at that width. `GridColumn.pinned` sets the starting value.
-- `minWidth` and `maxWidth` on a column limit its width, and `minWidth` is also the floor of a flexible track. When the columns are wider than the grid, the body scrolls sideways and the header follows; Left and Right on a body row scroll it from the keyboard.
+- `minWidth` and `maxWidth` on a column limit its width, and `minWidth` is also the floor of a flexible track. When the columns are wider than the grid, the body scrolls sideways and the header follows. In row mode, Left and Right scroll horizontally.
 - The UI to resize, reorder, pin, and hide columns is the `columnsPlugin` from `@dojo-ng/data-grid-columns`. A plugin column placed before every app column (the checkbox column) stays first, and joins the pinned start group when there is one.
 
 ## Printing
@@ -150,6 +167,7 @@ Limits:
 | `blockSize` | block-size | `number` | `100` |
 | `settleMs` | settle-ms | `number` | `100` |
 | `cacheSize` | cache-size | `number` | `2000` |
+| `navigation` | navigation ↻ | `"row" \| "cell"` | `"row"` |
 
 ## CSS parts
 
@@ -160,6 +178,7 @@ Limits:
 - `row--selected`
 - `row--placeholder`
 - `cell`
+- `cell--active`
 - `chrome-top`
 - `chrome-bottom`
 - `subhead`
@@ -168,7 +187,6 @@ Limits:
 
 ## Events
 
-- `dj-active-change`: Detail `{ index, row }`.
 - `dj-selection-change`: Detail `{ rows, ids, all, except, count }`.
 - `dj-rows-request`: Detail `{ start, end, epoch, reason }`,
 remote mode only.
@@ -177,6 +195,7 @@ remote mode only.
 - `dj-range-change`: Detail `{ start, end, count, rendered }` — inclusive
 first and last rendered row-model indices, the total row count, and the full index list; `start`
 and `end` are -1 when nothing is rendered.
+- `dj-active-change`: Detail `{ index, row }` plus `columnId` in cell mode.
 - `dj-activate`: Detail `{ row, index }`, where `row` is
 the original row data.
 
@@ -192,6 +211,7 @@ the original row data.
 - `removeRows(index: number, count: number)`: Remote mode: rows `index..index + count - 1` were removed on the server. Cached rows after them, `rowCount`, `activeIndex`, and the select plugin's Shift anchor move up. When the active row is removed, the row that slides into the first removed slot becomes active (clamped to the last row); this is silent, like any programmatic `activeIndex` change. Rows removed above the first visible row scroll the view by the same amount, so the rows on screen stay put. Starts a new epoch. Does nothing outside remote mode.
 - `scrollToIndex(index: number, { align = "auto" }: { align?: "start" | "center" | "end" | "auto" } = {})`: Scroll so row `index` is in view. `align` is `"start"`, `"center"`, `"end"`, or `"auto"` (the default: scroll only as far as needed). In remote mode the index is absolute. Works in both modes.
 - `getVisibleRange(): VisibleRange`: The first and last row (inclusive) inside the viewport, without the overscan rows the grid also renders. A row partly in view counts. In remote mode the indices are absolute. Both are -1 when there are no rows. A host can read it before a refresh to keep what the user was looking at in place.
+- `copySelection(): Promise<boolean>`: Copy selected rows or the active cell. Call from a user gesture, e.g. a toolbar button. Returns false for an empty selection, an unloaded cell or an unavailable clipboard.
 - `toggleAt(index: number)`
 - `activateAt(index: number)`: Emit `dj-activate` for a row-model index. Fires regardless of `selectionMode` (a read-only list with clickable rows is a real case) but never under `activation="none"`.
 
@@ -200,6 +220,20 @@ the original row data.
 - `--dj-data-grid-placeholder`: The bar drawn in each cell of a row that is not loaded yet.
 
 ## Examples
+
+### Virtualized, sortable grid
+
+TanStack-backed; provide `columns` and `data`, set a `height`.
+
+```html
+<dj-data-grid id="dg" height="320px" selection-mode="multiple"></dj-data-grid>
+<script type="module">
+  import "@dojo-ng/data-grid";
+  const el = document.getElementById("dg");
+  el.columns = [{ id: "name", header: "Name" }, { id: "age", header: "Age" }];
+  el.data = Array.from({ length: 1000 }, (_, i) => ({ name: "Row " + i, age: i }));
+</script>
+```
 
 ### Master/detail: click opens, checkboxes select
 

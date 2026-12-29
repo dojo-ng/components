@@ -134,6 +134,26 @@ const axTreePlugin = {
 // CI runs the GPU tests in a fresh browser, before the rest of the suite.
 const group = process.env.DJ_BROWSER_GROUP;
 const linuxGpuJob = onCI && group === "gpu" && process.platform === "linux";
+
+// Only the Chromium clipboard suite needs access, and only for its own test origin.
+const clipboardPlugin = {
+	name: "grid-clipboard",
+	async executeCommand({ command, session }) {
+		if (command !== "grid-clipboard") return undefined;
+		const browser = session.browser;
+		if (browser.type !== "playwright" || !/chromium/i.test(browser.name)) return false;
+		const page = browser.getPage(session.id);
+		await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(page.url()).origin });
+		await page.bringToFront();
+		return true;
+	},
+};
+
+// Firefox shares one mouse and keyboard focus between the pages a browser has open, so test files
+// run side by side steal each other's sendMouse/sendKeys input. Give it one page at a time.
+// Chromium and WebKit keep input per page.
+const launcherOptions = (product) => (product === "firefox" ? { product, concurrency: 1 } : { product });
+
 export default {
 	files: group === "gpu" ? ["tests/browser/gpu.test.js"] : [
 		"tests/browser/**/*.test.js",
@@ -155,9 +175,9 @@ export default {
 	// `emulate-media` server command a browser test calls via `emulateMedia({...})` — a no-op for
 	// any test that doesn't call it. videoJsUmdPlugin stays gated on the flag: the default suite
 	// resolves `video.js` exactly as it always has.
-	plugins: [gpuHostPlugin, emulateMediaPlugin(), axTreePlugin, ...(realVideo ? [videoJsUmdPlugin] : [])],
+	plugins: [gpuHostPlugin, emulateMediaPlugin(), axTreePlugin, clipboardPlugin, ...(realVideo ? [videoJsUmdPlugin] : [])],
 	browsers: browsers.map((product) => playwrightLauncher({
-		product,
+		...launcherOptions(product),
 		launchOptions: product === "chromium" && group !== "remaining" ? {
 			// The headless shell can expose an adapter but lose the GPU process
 			// when presenting a canvas. Use full Chromium and a software adapter
@@ -183,7 +203,9 @@ export default {
 	})),
 	...(onCI ? { concurrentBrowsers: 1, browserStartTimeout: 120000 } : {}),
 	testFramework: {
-		config: { ui: "bdd", timeout: 5000 },
+		// A backstop for hangs, not a speed check: keyboard-heavy tests pass 5 seconds on a busy runner,
+		// and a timed-out test keeps sending keys into the next one.
+		config: { ui: "bdd", timeout: 20000 },
 	},
 	// Only when the real-engine audit is in the run: everything else is unaffected, so the default
 	// suite renders in exactly the same environment it always has.

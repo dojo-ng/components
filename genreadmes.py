@@ -360,6 +360,21 @@ EXAMPLES = {
    '<dj-grid id="gr"></dj-grid>\n<script type="module">\n  import "@dojo-ng/grid";\n  const el = document.getElementById("gr");\n  el.columns = [{ id: "name", header: "Name" }, { id: "role", header: "Role" }];\n  el.rows = [{ name: "Ada", role: "Engineer" }, { name: "Linus", role: "Maintainer" }];\n</script>'),
  ],
  "data-grid": [
+  ("Copy a cell", "Move with the arrow keys and press Ctrl+C or Command+C. The button copies the same value.",
+   """<dj-data-grid id="prices" navigation="cell"></dj-data-grid>
+<button id="copy-price">Copy active cell</button>
+<script type="module">
+  import "@dojo-ng/data-grid";
+  import { formatsPlugin } from "@dojo-ng/data-grid-formats";
+  const grid = document.getElementById("prices");
+  grid.plugins = [formatsPlugin()];
+  grid.columns = [
+    { id: "item", header: "Item" },
+    { id: "price", header: "Price", format: { kind: "currency", currency: "USD" } }
+  ];
+  grid.data = [{ item: "Notebook", price: 4.5 }, { item: "Pen", price: 1.25 }];
+  document.getElementById("copy-price").onclick = () => grid.copySelection();
+</script>"""),
   ("Virtualized, sortable grid", "TanStack-backed; provide `columns` and `data`, set a `height`.",
    '<dj-data-grid id="dg" height="320px" selection-mode="multiple"></dj-data-grid>\n<script type="module">\n  import "@dojo-ng/data-grid";\n  const el = document.getElementById("dg");\n  el.columns = [{ id: "name", header: "Name" }, { id: "age", header: "Age" }];\n  el.data = Array.from({ length: 1000 }, (_, i) => ({ name: "Row " + i, age: i }));\n</script>'),
   ("Master/detail: click opens, checkboxes select", "The reason `activation` exists. A plain click opens a row in the detail pane and never disturbs the selection; the checkbox column builds the set that bulk actions act on. Enter opens the active row, Space selects it.",
@@ -935,9 +950,9 @@ Custom cell content for `<dj-data-grid>`: a column can render any Lit content, s
 - `checkmarkCell(opts?)` renders a checkmark with hidden Yes or No text, so screen reader users
   also get the value.
 
-#### Not supported yet
-- Keyboard access to controls inside a cell. Cell content can be used with a mouse or touch today;
-  moving keyboard focus into a cell needs a change in the grid itself.
+#### Keyboard access
+- Set `navigation="cell"` on the grid. Enter or F2 moves focus to the first widget in the
+  active cell. Tab and Shift+Tab cycle within the cell. Escape returns to grid navigation.
 """,
 })
 EXAMPLES.update({
@@ -1197,7 +1212,7 @@ const onKeydown = keyboardGrabMode({
 </script>"""),
  ],
  "data-grid-edit": [
-  ("Inline editing, controlled", "F2/Enter on the active row or double-click starts editing; Enter/blur commits, Escape cancels. The grid never mutates your data — apply the commit yourself.",
+  ("Inline editing, controlled", "F2/Enter edits the active cell in cell mode or the first editable column in row mode. Double-click also starts editing; Enter/blur commits, Escape cancels. The grid never mutates your data — apply the commit yourself.",
    """<dj-data-grid id="g"></dj-data-grid>
 <script type="module">
   import "@dojo-ng/data-grid";

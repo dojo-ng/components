@@ -172,6 +172,65 @@ describe("GPU host integration", () => {
 		for (const el of items) assertEqual(el.gpu.host.kind, "standalone");
 		assertEqual(errors, 0);
 	});
+	it("keeps chart pixels after immediate install and uninstall", async () => {
+		const chart = document.createElement("dj-chart");
+		chart.style.cssText = "width:420px;height:300px";
+		Object.assign(chart, {
+			renderer: "gpu",
+			type: "line",
+			categoryKey: "x",
+			data: [
+				{ x: "a", v: 1 },
+				{ x: "b", v: 5 },
+				{ x: "c", v: 2 },
+			],
+			series: [{ key: "v", label: "Visits", color: "red" }],
+		});
+		// Sample in the render callback, before the browser discards the back
+		// buffer. The nearer shared provider intercepts requests while installed.
+		const standalone = new StandaloneHost();
+		const painted = new Set();
+		const observer = {
+			protocol: 1,
+			attach(client) {
+				return standalone.attach({
+					...client,
+					render(frame) {
+						client.render(frame);
+						const copy = document.createElement("canvas");
+						copy.width = frame.width;
+						copy.height = frame.height;
+						const ctx = copy.getContext("2d");
+						ctx.drawImage(client.canvas, 0, 0);
+						const data = ctx.getImageData(0, 0, copy.width, copy.height).data;
+						if (data.some((v, i) => i % 4 === 0 && v > 200 && data[i + 3] > 128)) painted.add(client.canvas);
+					},
+				});
+			},
+		};
+		const answer = (event) => {
+			if (event.target === chart && event.context === gpuHostKey) event.callback(observer);
+		};
+		document.addEventListener("context-request", answer);
+		const sample = async () => {
+			for (let i = 0; i < 60; i++) {
+				await settleFrames(1);
+				const canvas = chart.shadowRoot.querySelector("canvas");
+				if (painted.has(canvas)) return canvas;
+			}
+			throw Error("No red series pixels on the current chart canvas");
+		};
+		try {
+			root.append(chart);
+			const before = await sample();
+			installation = installGpuHost({ root });
+			installation.uninstall();
+			assert((await sample()) !== before);
+			assertEqual(chart.getAttribute("gpu-state"), "ready");
+		} finally {
+			document.removeEventListener("context-request", answer);
+		}
+	});
 	it("copies forty distinct pixels from one shared context", async () => {
 		installation = installGpuHost({ root });
 		const items = populate(40);
@@ -193,8 +252,14 @@ describe("GPU host integration", () => {
 import "../../packages/chart/dist/index.js";
 describe("dj-chart GPU marks", () => {
 	for (const backend of ["webgl2", "webgpu"])
-		for (const type of ["line", "scatter"]) {
-			it(`reads ${type} pixels from ${backend}`, async function () {
+		for (const [type, color] of [
+			["line", "#ff0000"],
+			["scatter", "rgb(255,0,0)"],
+			["line", "oklch(62.8% 0.2577 29.23)"],
+			["scatter", "color(display-p3 1 0 0)"],
+			["line", "color-mix(in oklch, red 95%, black)"],
+		]) {
+			it(`reads ${color} ${type} pixels from ${backend}`, async function () {
 				if (backend === "webgpu" && !(await navigator.gpu?.requestAdapter())) {
 					console.warn("SKIP chart WebGPU: no adapter");
 					this.skip();
@@ -212,7 +277,7 @@ describe("dj-chart GPU marks", () => {
 					label: "Visits",
 					xKey: "x",
 					categoryKey: "x",
-					series: [{ key: "v", label: "Visits", color: "#ff0000" }],
+					series: [{ key: "v", label: "Visits", color }],
 				});
 				let found = false;
 				const host = new StandaloneHost();

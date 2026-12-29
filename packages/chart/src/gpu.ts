@@ -1,6 +1,24 @@
 import type { GpuFrame, GpuResources } from "@dojo-ng/gpu/protocol";
 import type { CanvasMark } from "./core.js";
 
+// Computed styles can preserve OKLCH, Display P3 or other color spaces.
+// Convert through the browser's sRGB canvas instead of parsing channel units.
+const samplers = new WeakMap<Document, CanvasRenderingContext2D>();
+function rgba(host: HTMLElement, color: string) {
+	const doc = host.ownerDocument;
+	let ctx = samplers.get(doc);
+	if (!ctx) {
+		const pixel = doc.createElement("canvas");
+		pixel.width = pixel.height = 1;
+		ctx = pixel.getContext("2d", { willReadFrequently: true })!;
+		samplers.set(doc, ctx);
+	}
+	ctx.clearRect(0, 0, 1, 1);
+	ctx.fillStyle = color;
+	ctx.fillRect(0, 0, 1, 1);
+	return ctx.getImageData(0, 0, 1, 1).data;
+}
+
 // Both backends consume the same triangles. Local coordinates mask the corners
 // of scatter squares. Line vertices use the origin so their entire quad draws.
 function geometry(host: HTMLElement, marks: CanvasMark[], width: number, height: number) {
@@ -12,7 +30,8 @@ function geometry(host: HTMLElement, marks: CanvasMark[], width: number, height:
 		for (const mark of marks) {
 			swatch.style.color = "";
 			swatch.style.color = mark.color;
-			const [r, g, b, a = 1] = (getComputedStyle(swatch).color.match(/[\d.]+/g) ?? []).map(Number);
+			const [r, g, b, alpha] = rgba(host, getComputedStyle(swatch).color);
+			const a = alpha / 255;
 			const vertex = (x: number, y: number, u = 0, v = 0) => {
 				data[offset++] = (2 * x) / width - 1;
 				data[offset++] = 1 - (2 * y) / height;

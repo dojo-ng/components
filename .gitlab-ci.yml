@@ -39,7 +39,9 @@ browser:chromium:
     - node -v
     - npm ci
     - npm run build
-  script: npm run test:browser
+  script:
+    - DJ_BROWSER_GROUP=gpu npm run test:browser
+    - DJ_BROWSER_GROUP=remaining npm run test:browser -- --concurrency 2
 
 pack:
   stage: test
@@ -72,4 +74,6 @@ browser:matrix:
     - node -v
     - npm ci
     - npm run build
-  script: npm run test:browser
+  script:
+    - DJ_BROWSER_GROUP=gpu npm run test:browser
+    - DJ_BROWSER_GROUP=remaining npm run test:browser -- --concurrency 2

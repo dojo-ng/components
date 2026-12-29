@@ -131,9 +131,12 @@ const axTreePlugin = {
 	},
 };
 
+// CI runs the GPU tests in a fresh browser, before the rest of the suite.
+const group = process.env.DJ_BROWSER_GROUP;
 export default {
-	files: [
+	files: group === "gpu" ? ["tests/browser/gpu.test.js"] : [
 		"tests/browser/**/*.test.js",
+		...(group === "remaining" ? ["!tests/browser/gpu.test.js"] : []),
 		"!tests/browser/bench.test.js",
 		...(realVideo ? [] : ["!tests/browser/video-real.test.js"]),
 	],
@@ -154,7 +157,7 @@ export default {
 	plugins: [gpuHostPlugin, emulateMediaPlugin(), axTreePlugin, ...(realVideo ? [videoJsUmdPlugin] : [])],
 	browsers: browsers.map((product) => playwrightLauncher({
 		product,
-		launchOptions: product === "chromium" ? {
+		launchOptions: product === "chromium" && group !== "remaining" ? {
 			// The headless shell can expose an adapter but lose the GPU process
 			// when presenting a canvas. Use full Chromium and a software adapter
 			// on Linux CI workers that have no physical GPU.
@@ -162,7 +165,9 @@ export default {
 			args: [
 				"--enable-unsafe-webgpu",
 				...(onCI && process.platform === "linux" ? [
+					"--use-angle=vulkan",
 					"--use-webgpu-adapter=swiftshader",
+					"--enable-unsafe-swiftshader",
 					"--enable-features=Vulkan",
 					"--use-vulkan=swiftshader",
 					"--disable-vulkan-surface",

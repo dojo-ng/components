@@ -155,8 +155,19 @@ export default {
 	browsers: browsers.map((product) => playwrightLauncher({
 		product,
 		launchOptions: product === "chromium" ? {
-			...(process.platform === "darwin" ? { channel: "chromium" } : {}),
-			args: ["--enable-unsafe-webgpu"]
+			// The headless shell can expose an adapter but lose the GPU process
+			// when presenting a canvas. Use full Chromium and a software adapter
+			// on Linux CI workers that have no physical GPU.
+			channel: "chromium",
+			args: [
+				"--enable-unsafe-webgpu",
+				...(onCI && process.platform === "linux" ? [
+					"--use-webgpu-adapter=swiftshader",
+					"--enable-features=Vulkan",
+					"--use-vulkan=swiftshader",
+					"--disable-vulkan-surface",
+				] : []),
+			],
 		} : {},
 		createBrowserContext: process.env.DJ_GPU_DPR === "2"
 			? ({ browser }) => browser.newContext({ deviceScaleFactor: 2 })

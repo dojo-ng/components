@@ -169,6 +169,9 @@ export default {
 				"--enable-unsafe-webgpu",
 				...(linuxGpuJob ? [
 					"--use-angle=swiftshader",
+					// Use the same Dawn backend for canvas presentation and rendering.
+					"--enable-skia-graphite",
+					"--skia-graphite-dawn-backend=swiftshader",
 					"--use-webgpu-adapter=swiftshader",
 					"--enable-unsafe-swiftshader",
 				] : []),

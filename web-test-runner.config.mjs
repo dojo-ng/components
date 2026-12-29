@@ -133,6 +133,7 @@ const axTreePlugin = {
 
 // CI runs the GPU tests in a fresh browser, before the rest of the suite.
 const group = process.env.DJ_BROWSER_GROUP;
+const linuxGpuJob = onCI && group === "gpu" && process.platform === "linux";
 export default {
 	files: group === "gpu" ? ["tests/browser/gpu.test.js"] : [
 		"tests/browser/**/*.test.js",
@@ -162,15 +163,14 @@ export default {
 			// when presenting a canvas. Use full Chromium and a software adapter
 			// on Linux CI workers that have no physical GPU.
 			channel: "chromium",
+			// Under Xvfb let Chromium create a real presentation surface.
+			headless: !linuxGpuJob,
 			args: [
 				"--enable-unsafe-webgpu",
-				...(onCI && process.platform === "linux" ? [
-					"--use-angle=vulkan",
+				...(linuxGpuJob ? [
+					"--use-angle=swiftshader",
 					"--use-webgpu-adapter=swiftshader",
 					"--enable-unsafe-swiftshader",
-					"--enable-features=Vulkan",
-					"--use-vulkan=swiftshader",
-					"--disable-vulkan-surface",
 				] : []),
 			],
 		} : {},

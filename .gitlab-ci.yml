@@ -40,8 +40,10 @@ browser:chromium:
     - npm ci
     - npm run build
   script:
-    - DJ_BROWSER_GROUP=gpu npm run test:browser
+    - gpu_status=0
+    - DEBUG=pw:browser DJ_BROWSER_GROUP=gpu xvfb-run -a npm run test:browser || gpu_status=$?
     - DJ_BROWSER_GROUP=remaining npm run test:browser -- --concurrency 2
+    - exit "$gpu_status"
 
 pack:
   stage: test
@@ -75,5 +77,7 @@ browser:matrix:
     - npm ci
     - npm run build
   script:
-    - DJ_BROWSER_GROUP=gpu npm run test:browser
+    - gpu_status=0
+    - DEBUG=pw:browser DJ_BROWSER_GROUP=gpu xvfb-run -a npm run test:browser || gpu_status=$?
     - DJ_BROWSER_GROUP=remaining npm run test:browser -- --concurrency 2
+    - exit "$gpu_status"

@@ -2164,6 +2164,56 @@ EXAMPLES["nav"] += [
    '<dj-nav label="Site" track>\n  <a href="/orders">Orders</a>\n  <a href="/settings">Settings</a>\n</dj-nav>\n<script type="module">\n  import { createPubSub } from "@dojo-ng/pubsub";\n  import { installHistory } from "@dojo-ng/history";\n  import "@dojo-ng/nav";\n  installHistory(createPubSub());\n</script>'),
 ]
 
+EXAMPLES["chart"].append(("GPU rendering with a shared host", "Switch between the standalone and shared hosts without replacing the charts. Install @dojo-ng/gpu-host alongside @dojo-ng/chart.",
+"""<label><input type="checkbox" id="shared"> Share GPU resources</label>
+<div id="dashboard"></div>
+<script type="module">
+  import "@dojo-ng/chart";
+  import { installGpuHost } from "@dojo-ng/gpu-host";
+
+  const root = document.querySelector("#dashboard");
+  const toggle = document.querySelector("#shared");
+  let provider;
+  toggle.addEventListener("change", () => {
+    provider?.uninstall();
+    provider = toggle.checked ? installGpuHost({ root }) : undefined;
+  });
+  for (const type of ["scatter", "line"]) {
+    const chart = document.createElement("dj-chart");
+    chart.type = type;
+    chart.renderer = "gpu";
+    chart.label = "Signal " + type;
+    chart.categoryKey = chart.xKey = "time";
+    chart.series = [{ key: "signal", label: "Signal" }];
+    chart.data = Array.from({ length: 500 }, (_, time) => ({
+      time, signal: Math.sin(time / 20) + Math.cos(time / 9)
+    }));
+    const fallback = document.createElement("p");
+    fallback.slot = "fallback";
+    fallback.textContent = "GPU unavailable. The data table is still available.";
+    chart.append(fallback);
+    root.append(chart);
+  }
+</script>"""))
+
+NOTES["gpu"] = """
+Use a single `GpuController` per component. It manages a shadow canvas, sizing, visibility, reduced motion and migration to an optional shared host.
+
+#### Controller API
+
+`new GpuController(element, client, mount?)` registers a Lit controller. Supply a client without its canvas. The optional mount function returns a dedicated container, or null to disable drawing. The default is the shadow root. Call `invalidate()` after data changes and `setAnimating(on)` for continuous frames. Read `canvas` and `host` while attached. The default pixel ratio cap is 2. Set `max-pixel-ratio` to override it. Reserve `ignore-reduced-motion` for essential updates.
+
+Observe `gpu-state` (pending, ready, lost or unsupported), `dj-gpu-ready` and `dj-gpu-error` with `detail.reason`. Parts are `canvas` and `fallback`. Supply a role, an accessible name and a fallback slot.
+
+#### Host protocol
+
+Import `gpuHostKey` and types from `@dojo-ng/gpu/protocol`. Protocol 1 hosts implement `attach(client)` and `supports(name)`. The returned attachment provides `ready` (a promise of the chosen backend), `invalidate()`, `setVisible(on)`, `setAnimating(on)` and `detach()`. The built-in `standaloneHost` is a singleton. Use `new StandaloneHost()` only for isolation.
+
+A client lists `backends` in order. In `init(resources)`, build buffers for the selected backend. In `render(frame)`, use time and delta in milliseconds and width and height in device pixels. WebGL 2 provides gl and viewport. WebGPU provides device, context and format. In `release()`, free private resources and keep CPU data for recovery. Never delete a shared cache entry on detach.
+
+[Authoring guide and measured results](../../docs/gpu-components.md)
+"""
+
 NOTES["upload"] = """
 Manage file uploads independently or attach a controller to a `dj-file-input`. Your app supplies the request and determines what a successful response means.
 

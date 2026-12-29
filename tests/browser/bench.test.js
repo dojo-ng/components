@@ -199,3 +199,43 @@ describe("component benchmarks (relative 2× gate)", () => {
 		if (!report.pass) throw new Error(`[bench] a metric exceeded its ${TOLERANCE}× baseline (see the table above)`);
 	});
 });
+
+import "./gpu-fixture.js";
+import { installGpuHost } from "/gpu-host-fixture.js";
+describe("GPU frame timing", () => {
+  for (const count of [1, 10, 50]) for (const shared of [false, true]) {
+    it(`WebGL2 ${shared ? "shared" : "standalone"} x${count}`, async function () {
+      if (!document.createElement("canvas").getContext("webgl2") || (shared && !installGpuHost)) {
+        console.warn("GPU benchmark skipped: missing backend or sibling gpu-host build");
+        this.skip();
+      }
+      const root = document.createElement("div");
+      root.style.cssText = "position:fixed;inset:0;z-index:1000";
+      document.body.append(root);
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      const start = performance.now();
+      const provider = shared && installGpuHost({root});
+      const clients = Array.from({length: count}, () => {
+        const el = document.createElement("dj-gpu-test");
+        el.benchmark = true;
+        el.gpu.setAnimating(true);
+        root.append(el);
+        return el;
+      });
+      try {
+        for (let i = 0; i < 60 && !clients.some(el => el.draws); i++) await frame();
+        const first = performance.now() - start;
+        const begin = await frame();
+        const draws = clients.map(el => el.draws);
+        let end;
+        for (let i = 0; i < 30; i++) end = await frame();
+        const active = clients.filter((el,i) => el.draws > draws[i]).length;
+        console.log(`GPU ${navigator.userAgent} shared=${!!shared} active=${active}/${count} first=${first.toFixed(1)}ms frame=${((end-begin)/30).toFixed(2)}ms`);
+      } finally {
+        root.remove();
+        await Promise.resolve();
+        if (provider) provider.uninstall();
+      }
+    });
+  }
+});

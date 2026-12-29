@@ -1031,6 +1031,7 @@ export function drawSeries(ctx: CanvasCtxLike, marks: CanvasMark[], width: numbe
  * honor `CanvasText` the way `forced-colors: active` requires, so this is a documented feature,
  * not a caveat, and gets no warning. */
 export function effectiveRenderer(renderer: ChartRenderer, type: ChartType, forcedColors: boolean): ChartRenderer {
+	if (renderer === "gpu" && !forcedColors && (type === "line" || type === "scatter")) return "gpu";
 	if (renderer !== "canvas") return "svg";
 	if (forcedColors) return "svg";
 	if (type !== "line" && type !== "area" && type !== "scatter") return "svg";

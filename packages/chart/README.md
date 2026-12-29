@@ -103,6 +103,10 @@ Set `data` (array of rows), `series` (one entry per plotted value), and `categor
 | `yScaleRight` | y-scale-right ↻ | `ScaleKind` | `"linear"` |
 | `plugins` | — | `ChartPlugin[]` | `[]` |
 
+## Slots
+
+- `fallback`
+
 ## CSS parts
 
 - `plot`
@@ -122,6 +126,7 @@ Set `data` (array of rows), `series` (one entry per plotted value), and `categor
 - `center-sub-label`
 - `point-labels`
 - `point-label`
+- `fallback`
 
 ## Events
 
@@ -516,6 +521,43 @@ A `null`, `undefined`, or non-numeric cell is a missing value, not a zero. `miss
     { day: "Thu", reading: 400 },
     { day: "Fri", reading: 4000 },
   ];
+</script>
+```
+
+### GPU rendering with a shared host
+
+Switch between the standalone and shared hosts without replacing the charts. Install @dojo-ng/gpu-host alongside @dojo-ng/chart.
+
+```html
+<label><input type="checkbox" id="shared"> Share GPU resources</label>
+<div id="dashboard"></div>
+<script type="module">
+  import "@dojo-ng/chart";
+  import { installGpuHost } from "@dojo-ng/gpu-host";
+
+  const root = document.querySelector("#dashboard");
+  const toggle = document.querySelector("#shared");
+  let provider;
+  toggle.addEventListener("change", () => {
+    provider?.uninstall();
+    provider = toggle.checked ? installGpuHost({ root }) : undefined;
+  });
+  for (const type of ["scatter", "line"]) {
+    const chart = document.createElement("dj-chart");
+    chart.type = type;
+    chart.renderer = "gpu";
+    chart.label = "Signal " + type;
+    chart.categoryKey = chart.xKey = "time";
+    chart.series = [{ key: "signal", label: "Signal" }];
+    chart.data = Array.from({ length: 500 }, (_, time) => ({
+      time, signal: Math.sin(time / 20) + Math.cos(time / 9)
+    }));
+    const fallback = document.createElement("p");
+    fallback.slot = "fallback";
+    fallback.textContent = "GPU unavailable. The data table is still available.";
+    chart.append(fallback);
+    root.append(chart);
+  }
 </script>
 ```
 

@@ -173,6 +173,12 @@
       ],
       "@dojo-ng/transition-group": [
         "./packages/transition-group/dist/index.d.ts"
+      ],
+      "@dojo-ng/gpu": [
+        "./packages/gpu/dist/index.d.ts"
+      ],
+      "@dojo-ng/gpu/protocol": [
+        "./packages/gpu/dist/protocol.d.ts"
       ]
     }
   }

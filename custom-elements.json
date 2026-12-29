@@ -2007,7 +2007,7 @@
                 "text": "ChartRenderer"
               },
               "default": "\"svg\"",
-              "description": "Opt-in escape hatch for very large series: `\"canvas\"` draws series marks on a `<canvas>` instead of SVG nodes (axes, grid, legend, and tooltip stay SVG/DOM either way). Honored only for `line`/`area`/`scatter` (not `bar`, `stacked`, pie/donut, `bubble`, or a combo where any series overrides to `bar`) and only outside `forced-colors: active`; unsupported combinations fall back to `svg` (a console warning for an unsupported type, none for forced-colors).",
+              "description": "Use \"gpu\" for GPU line and scatter marks. Opt-in escape hatch for very large series: `\"canvas\"` draws series marks on a `<canvas>` instead of SVG nodes (axes, grid, legend, and tooltip stay SVG/DOM either way). Honored only for `line`/`area`/`scatter` (not `bar`, `stacked`, pie/donut, `bubble`, or a combo where any series overrides to `bar`) and only outside `forced-colors: active`; unsupported combinations fall back to `svg` (a console warning for an unsupported type, none for forced-colors).",
               "attribute": "renderer",
               "reflects": true
             },
@@ -2262,7 +2262,7 @@
                 "text": "ChartRenderer"
               },
               "fieldName": "renderer",
-              "description": "Opt-in escape hatch for very large series: `\"canvas\"` draws series marks on a `<canvas>` instead of SVG nodes (axes, grid, legend, and tooltip stay SVG/DOM either way). Honored only for `line`/`area`/`scatter` (not `bar`, `stacked`, pie/donut, `bubble`, or a combo where any series overrides to `bar`) and only outside `forced-colors: active`; unsupported combinations fall back to `svg` (a console warning for an unsupported type, none for forced-colors)."
+              "description": "Use \"gpu\" for GPU line and scatter marks. Opt-in escape hatch for very large series: `\"canvas\"` draws series marks on a `<canvas>` instead of SVG nodes (axes, grid, legend, and tooltip stay SVG/DOM either way). Honored only for `line`/`area`/`scatter` (not `bar`, `stacked`, pie/donut, `bubble`, or a combo where any series overrides to `bar`) and only outside `forced-colors: active`; unsupported combinations fall back to `svg` (a console warning for an unsupported type, none for forced-colors)."
             },
             {
               "name": "missing",
@@ -2295,6 +2295,12 @@
               },
               "fieldName": "yScaleRight",
               "description": "Same as `yScale`, for the secondary (right) axis \u2014 so a price-on-log with volume-on-linear combo works."
+            }
+          ],
+          "slots": [
+            {
+              "name": "fallback",
+              "description": ""
             }
           ],
           "cssParts": [
@@ -2364,6 +2370,10 @@
             },
             {
               "name": "point-label",
+              "description": ""
+            },
+            {
+              "name": "fallback",
               "description": ""
             }
           ],

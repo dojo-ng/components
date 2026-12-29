@@ -1,3 +1,5 @@
+import { GpuController } from "@dojo-ng/gpu";
+import { ChartGpu } from "./gpu.js";
 import { html, svg, nothing, type TemplateResult } from "lit";
 import { scaleLinear } from "d3-scale";
 import { property, state } from "lit/decorators.js";
@@ -109,6 +111,9 @@ const RADIAL_LABEL_PAD = 16;
  * Events: `dj-hover` (detail `{ category }` or `null`; cartesian and radial), `dj-legend-toggle`
  * (detail `{ key, hidden }`).
  *
+ * @slot fallback - Alternative content when no GPU backend is available.
+ * @csspart canvas - GPU drawing surface.
+ * @csspart fallback - GPU alternative content.
  * @cssprop [--dj-chart-height=18rem] - Overall chart height (width fills the container).
  * @cssprop [--dj-chart-label-size=0.6875rem] - Point-label font size.
  * @cssprop [--dj-chart-label-color] - Point-label text color; defaults to `--dj-color-text`.
@@ -167,7 +172,7 @@ export class DjChart extends DojoElement {
 	/** Cap on `data` rows kept after {@link appendData} appends; 0 (default) is unbounded. Old
 	 * rows are trimmed from the front, so the chart shows a sliding window of the most recent data. */
 	@property({ attribute: "max-points", type: Number }) maxPoints = 0;
-	/** Opt-in escape hatch for very large series: `"canvas"` draws series marks on a `<canvas>`
+	/** Use "gpu" for GPU line and scatter marks. Opt-in escape hatch for very large series: `"canvas"` draws series marks on a `<canvas>`
 	 * instead of SVG nodes (axes, grid, legend, and tooltip stay SVG/DOM either way). Honored only
 	 * for `line`/`area`/`scatter` (not `bar`, `stacked`, pie/donut, `bubble`, or a combo where any
 	 * series overrides to `bar`) and only outside `forced-colors: active`; unsupported combinations
@@ -244,6 +249,16 @@ export class DjChart extends DojoElement {
 	// The canvas element, when the canvas renderer is active; set/cleared by the `ref()` in
 	// renderCanvas() as the element mounts/unmounts.
 	#canvasEl?: HTMLCanvasElement;
+	private readonly gpuMarks = new ChartGpu();
+	private readonly gpuController = new GpuController(this, {
+		backends: ["webgpu", "webgl2"],
+		init: resources => this.gpuMarks.init(resources),
+		render: frame => {
+			const marks = this.group() === "xy" ? this.xyCanvasMarks(this.w, this.h) : this.cartesianCanvasMarks(this.w, this.h);
+			this.gpuMarks.render(this, marks, this.w, this.h, frame);
+		},
+		release: () => this.gpuMarks.release()
+	}, () => this.shadowRoot?.querySelector(".gpu-plot") ?? null);
 
 	/** Log a message once per element (keyed), for unsupported option combinations. */
 	private warnOnce(key: string, message: string) {
@@ -433,7 +448,7 @@ export class DjChart extends DojoElement {
 	 * `forced-colors: active` isn't (a canvas can't honor `CanvasText` on its own), and there are no
 	 * plugins (plugin marks are SVG only). */
 	private get effectiveRendererNow(): ChartRenderer {
-		if (this.plugins.length > 0) return "svg";
+		if (this.plugins.length > 0 || (this.renderer === "gpu" && this.series.some(s => this.seriesType(s) === "area"))) return "svg";
 		const t = this.stacked || hasBars(this.series, this.type) ? "bar" : this.type;
 		const forcedColors = typeof matchMedia === "function" && matchMedia("(forced-colors: active)").matches;
 		return effectiveRenderer(this.renderer, t, forcedColors);
@@ -534,6 +549,7 @@ export class DjChart extends DojoElement {
 			<div class="plot">
 				${plot ? plot.template : html`<div class="sr-only" role="img" aria-label=${accName}></div>`}
 				${canvasNow ? this.renderCanvas() : nothing}
+				${ready && this.effectiveRendererNow === "gpu" ? html`<div class="plot-canvas gpu-plot" part="plot-canvas"><slot name="fallback" part="fallback" hidden></slot></div>` : nothing}
 			</div>
 			${ready && this.brush && this.group() === "cartesian" && !this.isHBar ? this.renderBrush() : nothing}
 			${ready && showLegend ? this.renderLegend(pluginCtx) : nothing}
@@ -857,7 +873,7 @@ export class DjChart extends DojoElement {
 		const missing = this.missingOf(s);
 		// The canvas renderer draws the line/area path itself (see #cartesianCanvasMarks);
 		// markers stay SVG regardless (an opt-in decoration, not the node-count-heavy default path).
-		const onCanvas = this.effectiveRendererNow === "canvas";
+		const onCanvas = this.effectiveRendererNow !== "svg";
 		if (t === "line") {
 			if (onCanvas) return this.renderMarkers(data, s.key, c, scales, yScale, missing);
 			return svg`<path class="series-line" part="line" d=${linePath(data, this.categoryKey, s.key, scales, yScale, missing)} stroke=${c}></path>${this.renderMarkers(data, s.key, c, scales, yScale, missing)}`;
@@ -1002,7 +1018,7 @@ export class DjChart extends DojoElement {
 							// Canvas draws the visible scatter dots (#xyCanvasMarks); these circles stay as
 							// invisible hit targets, since hover here is per-point (unlike cartesian's
 							// separate per-category hit-band rects, there's no other hit-testing layer).
-							const onCanvas = this.effectiveRendererNow === "canvas";
+							const onCanvas = this.effectiveRendererNow !== "svg";
 							const missing = this.missingOf(s);
 							const showLabels = this.pointLabelsOf(s);
 							return svg`${this.data.map((row, ri) => {
@@ -1355,7 +1371,26 @@ export class DjChart extends DojoElement {
 	// alone covers those triggers). A theme swap that changes NO other property has nothing to
 	// hook here — call `requestUpdate()` (inherited from LitElement) after swapping `<dj-theme>`
 	// or CSS custom properties to force a redraw with freshly-resolved colors.
+	private generatedGpuName?: string;
+	private generatedGpuRole = false;
+
 	override updated() {
+		if (this.generatedGpuName && this.getAttribute("aria-label") !== this.generatedGpuName) this.generatedGpuName = undefined;
+		if (this.effectiveRendererNow === "gpu") {
+			if (!this.hasAttribute("role")) {
+				this.setAttribute("role", "group");
+				this.generatedGpuRole = true;
+			}
+			if (!this.hasAttribute("aria-labelledby") && (!this.hasAttribute("aria-label") || this.generatedGpuName)) {
+				this.generatedGpuName = accessibleName(this.label, this.type, this.series, categories(this.data, this.categoryKey));
+				this.setAttribute("aria-label", this.generatedGpuName);
+			}
+		} else {
+			if (this.generatedGpuRole && this.getAttribute("role") === "group") this.removeAttribute("role");
+			if (this.generatedGpuName) this.removeAttribute("aria-label");
+			this.generatedGpuRole = false;
+			this.generatedGpuName = undefined;
+		}
 		if (this.#canvasEl && this.effectiveRendererNow === "canvas") this.drawCanvas();
 	}
 

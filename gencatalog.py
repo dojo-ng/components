@@ -285,6 +285,12 @@ def main():
             o.extend(body)
 
     o.append(UTILITIES)
+    o.append("""
+## GPU rendering
+
+- `@dojo-ng/gpu` provides `GpuController`, `StandaloneHost` and the Lit-free `@dojo-ng/gpu/protocol` entry. Use `renderer="gpu"` on `dj-chart` for line or scatter series. WebGPU is preferred, with WebGL 2 as fallback.
+- `@dojo-ng/gpu-host` provides `installGpuHost({ root?, backends? })`. Install once for many charts to share one context, scheduler and caches. Call `uninstall()` to restore standalone rendering.
+""")
 
     open(OUT, "w").write("\n".join(o).rstrip() + "\n")
     print(f"catalog: {len(seen)} components + {len(seen_plugins)} plugins → {OUT}")

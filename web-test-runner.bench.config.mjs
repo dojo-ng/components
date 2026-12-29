@@ -1,3 +1,4 @@
+import { gpuHostPlugin } from "./tests/gpu-host-plugin.mjs";
 // Config for the component performance gate (`npm run bench:components`). Separate from the
 // behavior/a11y config so the bench runs on ONE engine (chromium) — a single baseline that three
 // browsers won't fight over — and so a `bench-baseline` server command can read/write the
@@ -35,6 +36,6 @@ export default {
 	files: ["tests/browser/bench.test.js"],
 	nodeResolve: true,
 	browsers: [playwrightLauncher({ product: "chromium" })],
-	plugins: [benchBaselinePlugin()],
+	plugins: [gpuHostPlugin, benchBaselinePlugin()],
 	testFramework: { config: { ui: "bdd", timeout: 60000 } },
 };

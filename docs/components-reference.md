@@ -2132,7 +2132,9 @@ Set `data` (an array of rows) and `series`. The chart is built on D3's scales an
 | `yScaleRight` | y-scale-right ↻ | `ScaleKind` | `"linear"` |
 | `plugins` | — | `ChartPlugin[]` | `[]` |
 
-**Parts:** `plot`, `axis`, `grid`, `series`, `bar`, `line`, `point`, `slice`, `legend`, `legend-item`, `brush-handle`, `tooltip`, `plot-canvas`, `center-label`, `center-sub-label`, `point-labels`, `point-label`
+**Slots:** `fallback`
+
+**Parts:** `plot`, `axis`, `grid`, `series`, `bar`, `line`, `point`, `slice`, `legend`, `legend-item`, `brush-handle`, `tooltip`, `plot-canvas`, `center-label`, `center-sub-label`, `point-labels`, `point-label`, `fallback`
 
 **Events:** `dj-legend-toggle` (detail `{ key, hidden }`), `dj-hover` (detail `{ category }` or `null`; cartesian and radial)
 

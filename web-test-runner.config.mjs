@@ -1,3 +1,4 @@
+import { gpuHostPlugin } from "./tests/gpu-host-plugin.mjs";
 import { playwrightLauncher } from "@web/test-runner-playwright";
 import { emulateMediaPlugin } from "@web/test-runner-commands/plugins";
 
@@ -150,8 +151,17 @@ export default {
 	// `emulate-media` server command a browser test calls via `emulateMedia({...})` — a no-op for
 	// any test that doesn't call it. videoJsUmdPlugin stays gated on the flag: the default suite
 	// resolves `video.js` exactly as it always has.
-	plugins: [emulateMediaPlugin(), axTreePlugin, ...(realVideo ? [videoJsUmdPlugin] : [])],
-	browsers: browsers.map((product) => playwrightLauncher({ product })),
+	plugins: [gpuHostPlugin, emulateMediaPlugin(), axTreePlugin, ...(realVideo ? [videoJsUmdPlugin] : [])],
+	browsers: browsers.map((product) => playwrightLauncher({
+		product,
+		launchOptions: product === "chromium" ? {
+			...(process.platform === "darwin" ? { channel: "chromium" } : {}),
+			args: ["--enable-unsafe-webgpu"]
+		} : {},
+		createBrowserContext: process.env.DJ_GPU_DPR === "2"
+			? ({ browser }) => browser.newContext({ deviceScaleFactor: 2 })
+			: undefined,
+	})),
 	...(onCI ? { concurrentBrowsers: 1, browserStartTimeout: 120000 } : {}),
 	testFramework: {
 		config: { ui: "bdd", timeout: 5000 },

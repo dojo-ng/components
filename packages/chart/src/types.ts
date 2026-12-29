@@ -17,7 +17,7 @@ export type ScaleKind = "linear" | "log";
 
 /** How `dj-chart` draws series marks. `"canvas"` is an opt-in escape hatch for very large series
  * (axes, grid, legend, and tooltip stay SVG/DOM either way). */
-export type ChartRenderer = "svg" | "canvas";
+export type ChartRenderer = "svg" | "canvas" | "gpu";
 
 /** How a non-finite (missing) cell is drawn. `"gap"` (the default) breaks the line/area and omits
  * the marker, bar, and point — the honest reading, since the alternative silently plots a zero the

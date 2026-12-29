@@ -1,5 +1,13 @@
 # @dojo-ng/data-grid-detail
 
+## 0.1.7
+
+### Patch Changes
+
+- Updated dependencies
+  - @dojo-ng/data-grid@0.7.0
+  - @dojo-ng/data-grid-tree@0.1.7
+
 ## 0.1.6
 
 ### Patch Changes

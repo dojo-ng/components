@@ -1,5 +1,12 @@
 # @dojo-ng/data-grid-export
 
+## 0.1.7
+
+### Patch Changes
+
+- Updated dependencies
+  - @dojo-ng/data-grid@0.7.0
+
 ## 0.1.6
 
 ### Patch Changes

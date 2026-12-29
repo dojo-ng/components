@@ -40,8 +40,6 @@ Set `render` on a column for arbitrary Lit content, or use the prebuilt helpers.
 - `actionButton(label, action, opts?)` renders a small `dj-button`. A click emits `dj-cell-action` with `{ action, row }` from the grid, and does not also select the row.
 - `checkmarkCell(opts?)` renders a checkmark with hidden Yes or No text, so screen reader users also get the value.
 
-## Not supported yet
+## Keyboard access
 
-- Keyboard access to controls inside a cell. Cell content can be used with a mouse or touch today; moving keyboard focus into a cell needs a change in the grid itself.
-
-Need one of these? Make a request on [Discord](https://discord.gg/nReZF9QrjS) or add an issue (work item) on [Heptapod](https://foss.heptapod.net/dojo-ng/components/-/issues).
+- Set `navigation="cell"` on the grid. Enter or F2 moves focus to the first widget in the active cell. Tab and Shift+Tab cycle within the cell. Escape returns to grid navigation.

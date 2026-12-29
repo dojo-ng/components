@@ -211,21 +211,36 @@ describe("dj-data-grid columns plugin: menu and chooser (GC4)", () => {
 		await settle(g);
 	}
 
-	it("every action works from the keyboard alone", async () => {
+	it("resizes columns from the keyboard alone", async () => {
 		const g = await grid();
 		await choose(g, 0, "Wider");
 		assertEqual(g.columnState.sizing.a, 140, "Wider");
 		await choose(g, 0, "Narrower");
 		assertEqual(g.columnState.sizing.a, 120, "Narrower");
+		assert(g.shadowRoot.activeElement?.classList.contains("grid"), "focus returns to the grid");
+	});
+
+	it("reorders columns from the keyboard alone", async () => {
+		const g = await grid();
 		await choose(g, 0, "Move right");
 		assertEqual(headerIds(g).join(), "b,a,c,d", "Move right");
 		await choose(g, 1, "Move left");
 		assertEqual(headerIds(g).join(), "a,b,c,d", "Move left");
+		assert(g.shadowRoot.activeElement?.classList.contains("grid"), "focus returns to the grid");
+	});
+
+	it("pins and unpins columns from the keyboard alone", async () => {
+		const g = await grid();
 		await choose(g, 2, "Pin left");
 		assertEqual(g.columnState.pinning.start.join(), "c", "Pin left");
 		assertEqual(headerIds(g)[0], "c");
 		await choose(g, 0, "Unpin");
 		assertEqual(g.columnState.pinning.start.length, 0, "Unpin");
+		assert(g.shadowRoot.activeElement?.classList.contains("grid"), "focus returns to the grid");
+	});
+
+	it("pins to the end and hides a column from the keyboard alone", async () => {
+		const g = await grid();
 		await choose(g, 3, "Pin right");
 		assertEqual(g.columnState.pinning.end.join(), "d", "Pin right");
 		const second = headerIds(g)[1];

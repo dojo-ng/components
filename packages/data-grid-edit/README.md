@@ -12,7 +12,7 @@ npm install @dojo-ng/data-grid-edit
 
 ## Usage
 
-F2/Enter on the active row or double-click starts editing; Enter/blur commits, Escape cancels. The grid never mutates your data — apply the commit yourself.
+F2/Enter edits the active cell in cell mode or the first editable column in row mode. Double-click also starts editing; Enter/blur commits, Escape cancels. The grid never mutates your data — apply the commit yourself.
 
 ```html
 <dj-data-grid id="g"></dj-data-grid>

@@ -130,6 +130,20 @@ const axTreePlugin = {
 	},
 };
 
+// Only the Chromium clipboard suite needs access, and only for its own test origin.
+const clipboardPlugin = {
+	name: "grid-clipboard",
+	async executeCommand({ command, session }) {
+		if (command !== "grid-clipboard") return undefined;
+		const browser = session.browser;
+		if (browser.type !== "playwright" || !/chromium/i.test(browser.name)) return false;
+		const page = browser.getPage(session.id);
+		await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(page.url()).origin });
+		await page.bringToFront();
+		return true;
+	},
+};
+
 export default {
 	files: [
 		"tests/browser/**/*.test.js",
@@ -150,7 +164,7 @@ export default {
 	// `emulate-media` server command a browser test calls via `emulateMedia({...})` — a no-op for
 	// any test that doesn't call it. videoJsUmdPlugin stays gated on the flag: the default suite
 	// resolves `video.js` exactly as it always has.
-	plugins: [emulateMediaPlugin(), axTreePlugin, ...(realVideo ? [videoJsUmdPlugin] : [])],
+	plugins: [emulateMediaPlugin(), axTreePlugin, clipboardPlugin, ...(realVideo ? [videoJsUmdPlugin] : [])],
 	browsers: browsers.map((product) => playwrightLauncher({ product })),
 	...(onCI ? { concurrentBrowsers: 1, browserStartTimeout: 120000 } : {}),
 	testFramework: {

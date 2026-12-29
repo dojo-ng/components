@@ -293,6 +293,7 @@ declare module "react" {
         "block-size"?: DjDataGrid["blockSize"];
         "settle-ms"?: DjDataGrid["settleMs"];
         "cache-size"?: DjDataGrid["cacheSize"];
+        "navigation"?: DjDataGrid["navigation"];
       };
       "dj-date-input": DjProps<DjDateInput> & {
         "value"?: DjDateInput["value"];

@@ -45,6 +45,10 @@ export default css`
 	.vdetail { border-bottom: 1px solid var(--dj-color-neutral-100, #f3f4f6); background: var(--dj-color-neutral-50, #f9fafb); }
 	.detail { padding: var(--dj-spacing-x-small, .5rem) var(--dj-spacing-small, .75rem); }
 	.vrow:hover { background: var(--dj-color-neutral-50, #f9fafb); }
+	.grid:focus [part~="cell--active"] {
+		outline: 2px solid var(--dj-color-primary-600, #2563eb);
+		outline-offset: -2px;
+	}
 	.vrow--active { background: var(--dj-color-neutral-100, #f3f4f6); }
 	.vrow--selected { background: var(--dj-color-primary-100, #dbeafe); }
 	/* .vrow:hover (class + pseudo-class) outranks a plain .vrow--selected, so without this a
@@ -52,11 +56,12 @@ export default css`
 	.vrow--selected:hover { background: var(--dj-color-primary-100, #dbeafe); }
 	/* The keyboard cursor matters most while the keyboard is live: mark it with an inset bar while
 	   the grid is focused. A bar rather than a tint, so it still reads on a selected row. */
-	.grid:focus .vrow--active { box-shadow: inset 3px 0 0 var(--dj-color-primary-600, #2563eb); }
+	:host(:not([navigation="cell"])) .grid:focus .vrow--active { box-shadow: inset 3px 0 0 var(--dj-color-primary-600, #2563eb); }
 	/* A pinned first cell is opaque and would cover that bar, so it draws the bar itself. */
-	.grid:focus .vrow--active > .pin--start:first-child { box-shadow: inset 3px 0 0 var(--dj-color-primary-600, #2563eb); }
+	:host(:not([navigation="cell"])) .grid:focus .vrow--active > .pin--start:first-child { box-shadow: inset 3px 0 0 var(--dj-color-primary-600, #2563eb); }
 	/* A row that is not loaded yet (remote mode): one faint bar per cell. */
 	.vrow--placeholder .ph { display: block; height: .6em; width: 60%; border-radius: .3em; background: var(--dj-data-grid-placeholder, var(--dj-color-neutral-100, #f3f4f6)); }
+	.copy-status { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 	.cell { padding: var(--dj-spacing-x-small, .5rem) var(--dj-spacing-small, .75rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	/* Forced colors: row tints collapse; use the system selected pair for selected rows and
 	   an outline for the active (keyboard) row so both remain visible. */
